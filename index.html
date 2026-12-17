@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Bruno, o Aventureiro</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <main id="game-shell" aria-label="Bruno, o Aventureiro">
+    <canvas id="game-canvas" width="1280" height="720" tabindex="0"></canvas>
+    <div id="touch-controls" class="touch-controls hidden" aria-hidden="true">
+      <div class="touch-left">
+        <button class="touch-btn" data-action="left" aria-label="Esquerda">◀</button>
+        <button class="touch-btn" data-action="right" aria-label="Direita">▶</button>
+      </div>
+      <div class="touch-right">
+        <button class="touch-btn touch-punch" data-action="attack" aria-label="Soco">👊</button>
+        <button class="touch-btn touch-jump" data-action="jump" aria-label="Pular">▲</button>
+      </div>
+    </div>
+    <div id="sr-status" class="sr-only" aria-live="polite"></div>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
