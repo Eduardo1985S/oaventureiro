@@ -19,6 +19,21 @@ git reset --hard v0.1.0
 
 ---
 
+## [v0.5.0] - 2026-12-17
+### Estrutura Completa Estilo New Super Mario Bros. Wii (42 Fases Longas + Sub-Mapas + Novas Mecânicas)
+- **Mapa em 2 Níveis (7 Mundos × 6 Fases = 42 Fases Jogáveis):**
+  - **Nível 1 (Mapa-Múndi):** 7 ilhas temáticas conectadas mostrando o progresso `X/6` fases por mundo e os 7 Fragmentos do Portal.
+  - **Nível 2 (Sub-Mapa de cada Mundo):** ao entrar em qualquer mundo, abre o mapa interno navegável com **6 fases distintas** (`X-1`, `X-2`, `X-T Torre Vertical`, `X-4`, `X-5`, `X-C Castelo do Chefe`), com Bruno caminhando visivelmente pelas rotas pontilhadas entre fases!
+- **Fases ~2,5× Mais Longas em 6 Atos (~9.500–10.000 px horizontais + Torres Verticais de 2.640 px):**
+  - **Ato 1:** Introdução segura → **Ato 2:** Mecânica exclusiva da fase → **Ato 3:** Escalada + 1º Cristal de Dados → **Ato 4:** Checkpoint intermediário + Área Secreta aérea + 2º Cristal de Dados → **Ato 5:** Clímax (Blocos Bugados, Esteiras, Barras de Fogo, Estrela de Poder) + 3º Cristal de Dados → **Ato 6:** Escadaria clássica do Mario até a Bandeira ou Arena do Chefe!
+  - **Torres Verticais reais (`X-T`):** câmera 2D acompanhando X e Y durante uma escalada vertical de 4 telas até o Mini-Chefe no topo!
+- **Novas Mecânicas de Gameplay:**
+  - **Wall Slide & Wall Jump** em paredes de pedra/penhasco.
+  - **Ground Pound (`S` ou `↓` no ar)** com onda de choque para esmagar caixas e inimigos.
+  - **Poção de Código → Bola de Energia** (soco dispara projéteis energéticos azuis).
+  - **Blocos Bugados que caem** após pisar (e regeneram), **Esteiras Transportadoras** e **Barras de Fogo/Laser giratórias**.
+  - **3 Cristais de Dados** por fase (126 no total) + **Barra de Progresso** da fase no HUD marcando o Checkpoint.
+
 ## [v0.4.0] - 2026-12-17
 ### Bruno no CodeVerso — Sprites em Alta Definição (HD), Fundo Seamless e Mapa-Múndi de 7 Mundos
 - **Bruno em Alta Definição (HD sem perda de qualidade):**

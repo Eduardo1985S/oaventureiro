@@ -4,6 +4,8 @@ import {
   createDefaultState,
   unlockAchievement,
   WORLD_NODES,
+  STAGES_PER_WORLD,
+  stageKey,
 } from './state.js';
 import { sound } from './audio.js';
 import { preloadAllAssets } from './assets.js';
@@ -112,22 +114,23 @@ function showAchievementToast(ach) {
   sound.playUnlock();
 }
 
-function startLevel(levelIndex) {
-  state.currentNode = levelIndex;
-  if (state.lives <= 0) state.lives = 3;
+function startStage(worldIndex, stageIndex) {
+  state.currentWorld = worldIndex;
+  state.currentStageByWorld[worldIndex] = stageIndex;
+  if (state.lives <= 0) state.lives = 5;
   saveGameState(state);
 
-  gameScene = new GameplayScene(levelIndex, state, sound, {
+  gameScene = new GameplayScene(worldIndex, stageIndex, state, sound, {
     onCoinsChanged: (delta) => {
       state.totalCoins += delta;
-      if (state.totalCoins >= 50) {
+      if (state.totalCoins >= 100) {
         showAchievementToast(unlockAchievement(state, 'coin_hunter'));
       }
       saveGameState(state);
     },
     onPunchVictory: () => {
       state.punchKills = (state.punchKills || 0) + 1;
-      if (state.punchKills >= 5) {
+      if (state.punchKills >= 10) {
         showAchievementToast(unlockAchievement(state, 'punch_master'));
       }
       saveGameState(state);
@@ -140,8 +143,8 @@ function startLevel(levelIndex) {
         pushModal('powerup');
       }
     },
-    onBossDefeated: (lvlIdx) => {
-      if (lvlIdx === WORLD_NODES.length - 1) {
+    onBossDefeated: (wIdx, sIdx) => {
+      if (wIdx === WORLD_NODES.length - 1 && sIdx === STAGES_PER_WORLD - 1) {
         showAchievementToast(unlockAchievement(state, 'castle_hero'));
       }
     },
@@ -151,21 +154,32 @@ function startLevel(levelIndex) {
     },
     onVictory: (res) => {
       victoryResult = res;
-      const st = state.levelStats[res.levelIndex];
+      const key = stageKey(res.worldIndex, res.stageIndex);
+      const st = state.stageStats[key] || { cleared: false, stars: 0, crystals: [false, false, false], bestCoins: 0, bestTime: null };
       st.cleared = true;
-      st.fragmentCollected = true;
       st.stars = Math.max(st.stars || 0, res.stars);
       st.bestCoins = Math.max(st.bestCoins || 0, res.coins);
       st.bestTime = st.bestTime == null ? res.time : Math.min(st.bestTime, res.time);
+      st.crystals = [0, 1, 2].map((i) => Boolean((st.crystals && st.crystals[i]) || (res.crystalsArray && res.crystalsArray[i])));
+      state.stageStats[key] = st;
 
-      const newlyUnlocked = res.levelIndex + 1 > state.unlockedLevel && res.levelIndex + 1 < WORLD_NODES.length;
-      if (newlyUnlocked) {
-        state.unlockedLevel = res.levelIndex + 1;
-        state.currentNode = state.unlockedLevel;
+      // Unlock next stage inside this world, OR unlock the next world upon clearing the Boss Castle (X-C)!
+      if (res.stageIndex + 1 < STAGES_PER_WORLD) {
+        if (res.stageIndex + 1 > (state.unlockedStageByWorld[res.worldIndex] || 0)) {
+          state.unlockedStageByWorld[res.worldIndex] = res.stageIndex + 1;
+        }
+        state.currentStageByWorld[res.worldIndex] = res.stageIndex + 1;
+      } else {
+        // Boss Castle cleared -> award Portal Fragment & unlock next World!
+        state.fragments[res.worldIndex] = true;
+        if (res.worldIndex + 1 < WORLD_NODES.length && res.worldIndex + 1 > state.unlockedWorld) {
+          state.unlockedWorld = res.worldIndex + 1;
+          state.currentWorld = state.unlockedWorld;
+        }
       }
 
       showAchievementToast(unlockAchievement(state, 'first_clear'));
-      if (res.stars >= 3) {
+      if (res.starCoins >= 3) {
         showAchievementToast(unlockAchievement(state, 'three_stars'));
       }
       saveGameState(state);
@@ -176,9 +190,17 @@ function startLevel(levelIndex) {
   setBaseScreen('gameplay');
 }
 
-function goToWorldMap(celebrate = false, walkFromNode = null) {
+function goToOverworld(celebrate = false, walkFromWorld = null) {
   gameScene = null;
-  worldMap.syncToCurrentNode(walkFromNode);
+  worldMap.openOverworld(walkFromWorld);
+  setBaseScreen('map');
+  sound.startMusic('map');
+  if (celebrate) worldMap.celebrateUnlock();
+}
+
+function goToWorldSubMap(worldIdx, celebrate = false, walkFromStage = null) {
+  gameScene = null;
+  worldMap.openWorldSubMap(worldIdx, walkFromStage);
   setBaseScreen('map');
   sound.startMusic('map');
   if (celebrate) worldMap.celebrateUnlock();
@@ -213,6 +235,7 @@ function getGameplayInput() {
   return {
     left: keys.has('ArrowLeft') || keys.has('KeyA') || touchState.left || gpLeft,
     right: keys.has('ArrowRight') || keys.has('KeyD') || touchState.right || gpRight,
+    down: keys.has('ArrowDown') || keys.has('KeyS'),
     jump: keys.has('Space') || keys.has('ArrowUp') || keys.has('KeyW') || touchState.jump || gpJump,
     attack:
       keys.has('KeyZ') ||
@@ -231,7 +254,7 @@ function activateButton(id) {
 
   if (screen === 'menu') {
     sound.playClick();
-    if (id === 'start') goToWorldMap(false);
+    if (id === 'start') goToOverworld(false);
     else if (id === 'options') pushModal('options');
     else if (id === 'achievements') pushModal('achievements');
     else if (id === 'credits') pushModal('credits');
@@ -294,7 +317,7 @@ function activateButton(id) {
     else if (id === 'restart') {
       popModal();
       gameScene?.reset(false);
-    } else if (id === 'map') goToWorldMap(false);
+    } else if (id === 'map') goToWorldSubMap(gameScene ? gameScene.worldIndex : state.currentWorld, false);
     else if (id === 'menu') goToMainMenu();
     return;
   }
@@ -302,25 +325,34 @@ function activateButton(id) {
   if (screen === 'gameover') {
     sound.playClick();
     if (id === 'restart') {
-      state.lives = 3;
+      state.lives = 5;
       saveGameState(state);
       popModal();
       gameScene?.reset(false);
     } else if (id === 'map') {
-      state.lives = 3;
+      state.lives = 5;
       saveGameState(state);
-      goToWorldMap(false);
+      goToWorldSubMap(gameScene ? gameScene.worldIndex : state.currentWorld, false);
     }
     return;
   }
 
   if (screen === 'victory') {
     sound.playClick();
-    if (id === 'next' && victoryResult && victoryResult.hasNextLevel) {
-      startLevel(victoryResult.levelIndex + 1);
-    } else if (id === 'map') {
-      // Visibly walk Bruno from the cleared world to the newly unlocked next world!
-      goToWorldMap(true, victoryResult ? victoryResult.levelIndex : null);
+    if (id === 'next' && victoryResult) {
+      if (victoryResult.stageIndex + 1 < STAGES_PER_WORLD) {
+        startStage(victoryResult.worldIndex, victoryResult.stageIndex + 1);
+      } else if (victoryResult.worldIndex + 1 < WORLD_NODES.length) {
+        startStage(victoryResult.worldIndex + 1, 0);
+      }
+    } else if (id === 'map' && victoryResult) {
+      if (victoryResult.isWorldBoss) {
+        // World Boss defeated -> walk visibly to next World on Overworld!
+        goToOverworld(true, victoryResult.worldIndex);
+      } else {
+        // Stage cleared -> walk visibly to next Stage on World Sub-Map!
+        goToWorldSubMap(victoryResult.worldIndex, true, victoryResult.stageIndex);
+      }
     } else if (id === 'menu') {
       goToMainMenu();
     }
@@ -362,11 +394,19 @@ window.addEventListener('keydown', (e) => {
     } else if (e.code === 'Enter' || e.code === 'Space') {
       if (!worldMap.isWalking()) {
         sound.playClick();
-        startLevel(worldMap.selected);
+        if (worldMap.mode === 'overworld') {
+          goToWorldSubMap(worldMap.selected, false);
+        } else {
+          startStage(worldMap.worldIndex, worldMap.selected);
+        }
       }
     } else if (e.code === 'Escape') {
       sound.playBack();
-      goToMainMenu();
+      if (worldMap.mode === 'world') {
+        goToOverworld(false);
+      } else {
+        goToMainMenu();
+      }
     }
     return;
   }
@@ -440,9 +480,15 @@ canvas.addEventListener('pointerdown', (e) => {
   if (screen === 'map') {
     const res = worldMap.handleClick(pt.x, pt.y);
     if (res) {
-      if (res.action === 'play_level') {
+      if (res.action === 'enter_world') {
         sound.playClick();
-        startLevel(res.levelIndex ?? worldMap.selected);
+        goToWorldSubMap(res.worldIndex ?? worldMap.selected, false);
+      } else if (res.action === 'play_stage') {
+        sound.playClick();
+        startStage(res.worldIndex ?? worldMap.worldIndex, res.stageIndex ?? worldMap.selected);
+      } else if (res.action === 'back_overworld') {
+        sound.playBack();
+        goToOverworld(false);
       } else if (res.action === 'back_menu') {
         sound.playBack();
         goToMainMenu();
@@ -617,18 +663,24 @@ Object.defineProperty(window, '__BRUNO_TELEMETRY__', {
   get() {
     return {
       screen: topScreen(),
-      stack: [...screenStack],
+      mapMode: worldMap.mode,
+      worldIndex: worldMap.worldIndex,
       selectedNode: worldMap.selected,
-      unlockedLevel: state.unlockedLevel,
+      unlockedWorld: state.unlockedWorld,
       lives: state.lives,
       totalCoins: state.totalCoins,
       player: gameScene
         ? {
+            code: gameScene.levelMeta.code,
+            levelWidth: gameScene.level.width,
+            levelHeight: gameScene.level.height,
+            isVertical: Boolean(gameScene.level.isVertical),
             x: Math.round(gameScene.player.x),
             y: Math.round(gameScene.player.y),
             hp: gameScene.player.hp,
             onGround: gameScene.player.onGround,
             coins: gameScene.coins,
+            energyPower: gameScene.player.energyPower,
             starTimer: Number(gameScene.player.starTimer.toFixed(2)),
             goalReached: gameScene.goalReached,
           }

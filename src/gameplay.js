@@ -2,11 +2,11 @@
 // Constants mathematically derived via platformer/scripts/jump_tuner.py:
 //   TILE = 48, height = 3.8 tiles, apex_time = 0.36s, fall_mult = 1.8x
 
-import { TILE, buildLevel } from './levels.js';
+import { TILE, buildStage } from './levels.js';
 import { drawBruno } from './brunoRenderer.js';
 import { drawParallaxBackdrop, drawFlower } from './scenery.js';
 import { drawStarShape, roundedRect } from './uiRenderer.js';
-import { WORLD_NODES } from './state.js';
+import { WORLD_NODES, STAGES_PER_WORLD } from './state.js';
 import {
   getRockPattern,
   getCastlePattern,
@@ -39,20 +39,22 @@ function aabbOverlap(a, b) {
 }
 
 export class GameplayScene {
-  constructor(levelIndex, state, sound, callbacks) {
-    this.levelIndex = levelIndex;
-    this.levelMeta = WORLD_NODES[levelIndex];
+  constructor(worldIndex, stageIndex, state, sound, callbacks) {
+    this.worldIndex = worldIndex;
+    this.stageIndex = stageIndex;
+    this.worldMeta = WORLD_NODES[worldIndex];
+    this.levelMeta = this.worldMeta.stages[stageIndex];
     this.state = state;
     this.sound = sound;
     this.callbacks = callbacks;
 
-    this.level = buildLevel(levelIndex);
+    this.level = buildStage(worldIndex, stageIndex);
     this.reset(false);
   }
 
   reset(keepCheckpoint = false) {
     if (!keepCheckpoint) {
-      this.level = buildLevel(this.levelIndex);
+      this.level = buildStage(this.worldIndex, this.stageIndex);
       this.coins = 0;
       this.starCoinsCollected = [false, false, false];
       this.elapsed = 0;
@@ -73,10 +75,15 @@ export class GameplayScene {
       facing: 1,
       onGround: false,
       gliding: false,
+      wallDir: 0, // -1 touching left wall, +1 touching right wall
+      wallJumpLock: 0,
+      groundPounding: false,
+      groundPoundWindup: 0,
       hp: 3,
       maxHp: 3,
       invulnTimer: 0,
       starTimer: 0,
+      energyPower: false, // Bola de Energia active from Poção de Código!
       punchTimer: 0,
       punchCooldown: 0,
       punchHitSet: new Set(),
@@ -92,23 +99,24 @@ export class GameplayScene {
     this.lastPressTick = -10000;
     this.prevJumpDown = false;
     this.prevAttackDown = false;
+    this.prevDownPressed = false;
     this.glideSfxTimer = 0;
 
-    // Camera + game-feel juice (trauma shake + real-time hit-stop)
-    this.camX = Math.max(0, this.player.x - 360);
-    this.camY = 0;
+    // Camera + game-feel juice (2D X & Y tracking + trauma shake + real-time hit-stop!)
+    this.camX = Math.max(0, Math.min(Math.max(0, this.level.width - 1280), this.player.x - 420));
+    this.camY = Math.max(0, Math.min(Math.max(0, this.level.height - 720), this.player.y - 440));
     this.trauma = 0;
     this.shakeT = 0;
     this.hitStopUntil = 0;
 
     this.particles = [];
     this.popups = [];
-    this.pickups = []; // Spawned items from crates (stars, hearts)
+    this.pickups = [];
+    this.projectiles = []; // Bola de Energia shots!
     this.goalReached = false;
     this.goalTimer = 0;
     this.flagY = 0;
 
-    // Prepare enemies with runtime state
     this.enemies = this.level.enemies.map((e, idx) => ({
       ...e,
       id: idx,
@@ -121,7 +129,6 @@ export class GameplayScene {
 
     this.boss = this.level.boss ? { ...this.level.boss } : null;
 
-    // Prepare moving platforms
     this.movingPlatforms = this.level.movingPlatforms.map((mp) => ({
       ...mp,
       t: 0,
@@ -131,7 +138,11 @@ export class GameplayScene {
       dy: 0,
     }));
 
-    this.sound.startMusic(this.level.theme === 'w7_core' || this.level.theme === 'w3_factory' ? 'castle' : 'meadow');
+    this.sound.startMusic(
+      this.levelMeta.kind === 'castle' || this.levelMeta.kind === 'tower' || this.level.theme === 'w7_core'
+        ? 'castle'
+        : 'meadow'
+    );
   }
 
   addTrauma(amount) {
@@ -225,12 +236,40 @@ export class GameplayScene {
       p.x += p.ridingPlatform.dx;
       p.y += p.ridingPlatform.dy;
     }
+    if (p.onConveyor) {
+      p.x += p.onConveyor * dt;
+    }
 
     // Timers
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.punchCooldown > 0) p.punchCooldown = Math.max(0, p.punchCooldown - dt);
     if (p.punchTimer > 0) p.punchTimer = Math.max(0, p.punchTimer - dt);
     if (p.landTimer > 0) p.landTimer = Math.max(0, p.landTimer - dt);
+    if (p.wallJumpLock > 0) p.wallJumpLock = Math.max(0, p.wallJumpLock - dt);
+
+    // Update crumbling Glitch Blocks
+    for (const gb of this.level.glitchBlocks || []) {
+      if (gb.state === 'shaking') {
+        gb.timer -= dt;
+        if (gb.timer <= 0) {
+          gb.state = 'gone';
+          gb.timer = 3.0;
+          this.spawnParticles(gb.x + gb.w / 2, gb.y + gb.h / 2, 10, {
+            color: ['#2ee2ff', '#ff4fa3', '#ffffff'],
+            speed: 170,
+            gravity: 400,
+            size: 5,
+            life: 0.4,
+            spreadY: -60,
+          });
+        }
+      } else if (gb.state === 'gone') {
+        gb.timer -= dt;
+        if (gb.timer <= 0) {
+          gb.state = 'solid';
+        }
+      }
+    }
 
     if (p.starTimer > 0) {
       p.starTimer = Math.max(0, p.starTimer - dt);
@@ -259,24 +298,42 @@ export class GameplayScene {
     const attackPressed = attackDown && !this.prevAttackDown;
     this.prevAttackDown = attackDown;
 
-    // Horizontal movement
+    const downDown = Boolean(input.down);
+    const downPressed = downDown && !this.prevDownPressed;
+    this.prevDownPressed = downDown;
+
+    // Ground Pound trigger (S / ArrowDown while airborne!)
+    if (downPressed && !p.onGround && !p.groundPounding) {
+      p.groundPounding = true;
+      p.groundPoundWindup = 0.09;
+      p.vx = 0;
+      p.vy = -120;
+      p.gliding = false;
+      p.squashX = 1.25;
+      p.squashY = 0.78;
+      this.sound.playPunch();
+    }
+
+    // Horizontal movement (locked briefly during Ground Pound or Wall Jump kick!)
     const moveDir = (input.right ? 1 : 0) - (input.left ? 1 : 0);
     const speedMult = p.starTimer > 0 ? 1.2 : 1.0;
     const targetVx = moveDir * RUN_SPEED * speedMult;
 
-    if (moveDir !== 0) {
-      p.facing = moveDir;
-      const accel = p.onGround ? GROUND_ACCEL : AIR_ACCEL;
-      if (p.vx < targetVx) p.vx = Math.min(targetVx, p.vx + accel * dt);
-      else if (p.vx > targetVx) p.vx = Math.max(targetVx, p.vx - accel * dt);
-    } else {
-      const decel = p.onGround ? GROUND_DECEL : AIR_ACCEL * 0.45;
-      if (p.vx > 0) p.vx = Math.max(0, p.vx - decel * dt);
-      else if (p.vx < 0) p.vx = Math.min(0, p.vx + decel * dt);
+    if (!p.groundPounding && p.wallJumpLock <= 0) {
+      if (moveDir !== 0) {
+        p.facing = moveDir;
+        const accel = p.onGround ? GROUND_ACCEL : AIR_ACCEL;
+        if (p.vx < targetVx) p.vx = Math.min(targetVx, p.vx + accel * dt);
+        else if (p.vx > targetVx) p.vx = Math.max(targetVx, p.vx - accel * dt);
+      } else {
+        const decel = p.onGround ? GROUND_DECEL : AIR_ACCEL * 0.45;
+        if (p.vx > 0) p.vx = Math.max(0, p.vx - decel * dt);
+        else if (p.vx < 0) p.vx = Math.min(0, p.vx + decel * dt);
+      }
     }
 
-    // Rayman Punch trigger!
-    if (attackPressed && p.punchCooldown <= 0) {
+    // Rayman Punch trigger (+ Bola de Energia shot when Energy Potion is active!)
+    if (attackPressed && p.punchCooldown <= 0 && !p.groundPounding) {
       p.punchTimer = 0.28;
       p.punchCooldown = 0.34;
       p.punchHitSet = new Set();
@@ -284,16 +341,25 @@ export class GameplayScene {
       p.squashY = 0.86;
       this.sound.playPunch();
       this.spawnParticles(p.x + p.facing * 26, p.y - 36, 4, {
-        color: ['#fff176', '#ffffff'],
+        color: p.energyPower ? ['#2ee2ff', '#ffffff'] : ['#fff176', '#ffffff'],
         speed: 140,
         gravity: 40,
         size: 4.5,
         life: 0.22,
         spreadY: 0,
       });
+      if (p.energyPower) {
+        this.projectiles.push({
+          x: p.x + p.facing * 32,
+          y: p.y - 36,
+          vx: p.facing * 640,
+          life: 1.15,
+          r: 14,
+        });
+      }
     }
 
-    // Coyote time & Jump buffering (exact Pattern 1 from platformer skill!)
+    // Coyote time, Jump buffering & Wall Jump!
     if (p.onGround && p.vy >= 0) {
       this.lastGroundTick = this.tick;
     }
@@ -301,12 +367,14 @@ export class GameplayScene {
       this.lastPressTick = this.tick;
     }
 
-    if (
+    const canGroundJump =
       this.tick - this.lastPressTick <= BUFFER_TICKS &&
-      this.tick - this.lastGroundTick <= COYOTE_TICKS
-    ) {
+      this.tick - this.lastGroundTick <= COYOTE_TICKS;
+
+    if (canGroundJump) {
       p.vy = JUMP_VELOCITY;
       p.onGround = false;
+      p.groundPounding = false;
       p.ridingPlatform = null;
       this.lastPressTick = -10000;
       this.lastGroundTick = -10000;
@@ -324,12 +392,30 @@ export class GameplayScene {
         life: 0.3,
         spreadY: -35,
       });
-    } else if (jumpReleased && p.vy < 0) {
+    } else if (jumpPressed && !p.onGround && p.wallDir !== 0) {
+      // Wall Jump! (Mario Wii style kick off vertical walls)
+      p.vx = -p.wallDir * 445;
+      p.vy = -960;
+      p.facing = -p.wallDir;
+      p.wallJumpLock = 0.14;
+      p.groundPounding = false;
+      p.squashX = 0.76;
+      p.squashY = 1.28;
+      this.sound.playJump();
+      this.spawnParticles(p.x + p.wallDir * 18, p.y - 32, 8, {
+        color: ['#ffffff', '#ffe44d'],
+        speed: 170,
+        gravity: 280,
+        size: 5,
+        life: 0.3,
+        spreadY: -60,
+      });
+    } else if (jumpReleased && p.vy < 0 && !p.groundPounding) {
       p.vy *= JUMP_CUT;
     }
 
     // Rayman Hover-Glide while holding Jump on descent!
-    p.gliding = !p.onGround && jumpDown && p.vy > 80;
+    p.gliding = !p.onGround && !p.groundPounding && jumpDown && p.vy > 80;
     if (p.gliding) {
       this.glideSfxTimer += dt;
       if (this.glideSfxTimer > 0.16) {
@@ -350,19 +436,57 @@ export class GameplayScene {
       this.glideSfxTimer = 0.16;
     }
 
-    // Gravity with half-step integration
+    // Gravity with Ground Pound & Wall Slide friction
     let g = p.vy > 0 ? FALL_GRAVITY : RISE_GRAVITY;
-    if (jumpDown && Math.abs(p.vy) < APEX_THRESHOLD) {
+    if (jumpDown && !p.groundPounding && Math.abs(p.vy) < APEX_THRESHOLD) {
       g *= APEX_HANG;
     }
-    const maxFall = p.gliding ? GLIDE_FALL_SPEED : MAX_FALL_SPEED;
+    let maxFall = p.gliding ? GLIDE_FALL_SPEED : MAX_FALL_SPEED;
+
+    if (p.groundPounding) {
+      if (p.groundPoundWindup > 0) {
+        p.groundPoundWindup -= dt;
+        g = 0;
+        p.vy = 0;
+      } else {
+        g = 4200;
+        maxFall = 1150;
+        p.vy = Math.max(p.vy, 920);
+      }
+    } else if (!p.onGround && p.wallDir !== 0 && p.vy > 40 && moveDir === p.wallDir) {
+      // Wall Slide slow descent + dust!
+      maxFall = 190;
+      if (this.tick % 6 === 0) {
+        this.spawnParticles(p.x + p.wallDir * 18, p.y - 28, 1, {
+          color: '#f2e8cf',
+          speed: 40,
+          gravity: 90,
+          size: 4,
+          life: 0.24,
+          spreadY: -20,
+        });
+      }
+    }
 
     const solids = this._getSolids();
 
-    // Move Horizontally + Resolve
+    // Move Horizontally + Resolve (detects wall contact for Wall Slide / Wall Jump!)
+    p.wallDir = 0;
     p.x += p.vx * dt;
     p.x = Math.max(24, Math.min(this.level.width - 24, p.x));
     this._resolveHorizontal(solids);
+
+    // Also probe 2px sideways for wall slide when already pressed flush against a wall
+    if (!p.onGround && p.wallDir === 0 && moveDir !== 0) {
+      const probe = { x: p.x - p.w / 2 + moveDir * 3, y: p.y - p.h + 8, w: p.w, h: p.h - 16 };
+      for (const s of solids) {
+        if (s.kind === 'bridge' || s.kind === 'floating' || s.kind === 'moving' || s.kind === 'glitch' || s.kind === 'stone_plat') continue;
+        if (aabbOverlap(probe, s)) {
+          p.wallDir = moveDir;
+          break;
+        }
+      }
+    }
 
     // Move Vertically (half-step Verlet) + Resolve
     const wasOnGround = p.onGround;
@@ -371,6 +495,7 @@ export class GameplayScene {
     p.vy = Math.min(p.vy + g * dt, maxFall);
     p.onGround = false;
     p.ridingPlatform = null;
+    p.onConveyor = 0;
 
     this._resolveVertical(solids, prevBottom, wasOnGround);
 
@@ -398,19 +523,25 @@ export class GameplayScene {
     }
 
     // Interactions
+    this._updateProjectiles(dt);
     this._updateBounceMushrooms();
     this._updateCoinsAndStarCoins();
     this._updatePickups(dt);
     this._updateEnemies(dt);
     this._updateBoss(dt);
     this._updateSpikes();
+    this._updateFireBars();
     this._updateCheckpointAndGoal();
     this._updateParticles(dt);
 
-    // Smooth camera follow with look-ahead
-    const lookAhead = p.facing * 110;
-    const targetCamX = Math.max(0, Math.min(this.level.width - 1280, p.x + lookAhead - 540));
+    // Smooth 2-axis Mario Wii camera follow (horizontal look-ahead + vertical climb tracking!)
+    const lookAhead = this.level.isVertical ? 0 : p.facing * 110;
+    const maxCamX = Math.max(0, this.level.width - 1280);
+    const maxCamY = Math.max(0, this.level.height - 720);
+    const targetCamX = Math.max(0, Math.min(maxCamX, p.x + lookAhead - 560));
+    const targetCamY = Math.max(0, Math.min(maxCamY, p.y - 430));
     this.camX += (targetCamX - this.camX) * 0.1;
+    this.camY += (targetCamY - this.camY) * 0.12;
   }
 
   _getSolids() {
@@ -420,6 +551,9 @@ export class GameplayScene {
     }
     for (const mp of this.movingPlatforms) {
       list.push({ ...mp, kind: 'moving', ref: mp });
+    }
+    for (const gb of this.level.glitchBlocks || []) {
+      if (gb.state !== 'gone') list.push({ ...gb, kind: 'glitch', ref: gb });
     }
     for (const c of this.level.crates) {
       if (!c.broken) list.push({ ...c, kind: 'crate', ref: c });
@@ -436,14 +570,16 @@ export class GameplayScene {
     const p = this.player;
     const box = this._playerBox();
     for (const s of solids) {
-      if (s.kind === 'bridge' || s.kind === 'floating' || s.kind === 'moving') continue; // one-way jump-through!
+      if (s.kind === 'bridge' || s.kind === 'floating' || s.kind === 'moving' || s.kind === 'glitch' || s.kind === 'stone_plat') continue;
       if (!aabbOverlap(box, s)) continue;
       if (p.vx > 0) {
         p.x = s.x - p.w / 2;
         p.vx = 0;
+        if (!p.onGround) p.wallDir = 1;
       } else if (p.vx < 0) {
         p.x = s.x + s.w + p.w / 2;
         p.vx = 0;
+        if (!p.onGround) p.wallDir = -1;
       }
       box.x = p.x - p.w / 2;
     }
@@ -453,18 +589,49 @@ export class GameplayScene {
     const p = this.player;
     const box = this._playerBox();
     for (const s of solids) {
-      const isOneWay = s.kind === 'bridge' || s.kind === 'floating' || s.kind === 'moving';
+      const isOneWay = s.kind === 'bridge' || s.kind === 'floating' || s.kind === 'moving' || s.kind === 'glitch' || s.kind === 'stone_plat';
       if (!aabbOverlap(box, s)) continue;
 
       if (p.vy >= 0) {
-        // Landing on top
         if (isOneWay && prevBottom > s.y + 18) continue;
         p.y = s.y;
         const impactSpeed = p.vy;
         p.vy = 0;
         p.onGround = true;
         if (s.kind === 'moving') p.ridingPlatform = s.ref;
-        if (!wasOnGround && impactSpeed > 320) {
+        if (s.kind === 'conveyor') p.onConveyor = s.speed || 130;
+        if (s.kind === 'glitch' && s.ref.state === 'solid') {
+          s.ref.state = 'shaking';
+          s.ref.timer = 0.48;
+        }
+        if (p.groundPounding) {
+          // Ground Pound shockwave impact!
+          p.groundPounding = false;
+          p.squashX = 1.38;
+          p.squashY = 0.66;
+          p.landTimer = 0.25;
+          this.sound.playCrateBreak();
+          this.addTrauma(0.38);
+          this.spawnParticles(p.x, p.y, 14, {
+            color: ['#ffe44d', '#ffffff', '#d8c29d'],
+            speed: 240,
+            gravity: 340,
+            size: 6,
+            life: 0.4,
+            spreadY: -90,
+          });
+          if (s.kind === 'crate') this._breakCrate(s.ref, true);
+          for (const c of this.level.crates) {
+            if (!c.broken && Math.abs(c.x + c.w / 2 - p.x) < 62 && Math.abs(c.y - p.y) < 58) {
+              this._breakCrate(c, true);
+            }
+          }
+          for (const e of this.enemies) {
+            if (e.alive && Math.abs(e.x - p.x) < 76 && Math.abs(e.y - p.y) < 50) {
+              this._defeatEnemy(e, true);
+            }
+          }
+        } else if (!wasOnGround && impactSpeed > 320) {
           p.squashX = 1.24;
           p.squashY = 0.78;
           p.landTimer = 0.2;
@@ -565,6 +732,9 @@ export class GameplayScene {
     } else if (crate.content === 'heart') {
       this.pickups.push({ type: 'heart', x: cx, y: cy - 12, vy: -300, bounceBaseY: crate.y + crate.h - 14 });
       this.spawnPopup(cx, cy - 28, '❤ VIDA!', '#ff6b81');
+    } else if (crate.content === 'potion') {
+      this.pickups.push({ type: 'potion', x: cx, y: cy - 12, vy: -320, bounceBaseY: crate.y + crate.h - 14 });
+      this.spawnPopup(cx, cy - 28, '⚡ POÇÃO DE CÓDIGO!', '#4be6ff');
     } else {
       this.coins += 5;
       this.callbacks.onCoinsChanged?.(5);
@@ -627,7 +797,7 @@ export class GameplayScene {
         spreadY: -220,
       });
       this.spawnPopup(b.x, b.y - 100, `💎 ${b.name.toUpperCase()} DERROTADO! +25`, '#ffe44d');
-      this.callbacks.onBossDefeated?.(this.levelIndex);
+      this.callbacks.onBossDefeated?.(this.worldIndex, this.stageIndex);
     }
   }
 
@@ -635,6 +805,8 @@ export class GameplayScene {
     const p = this.player;
     if (p.invulnTimer > 0 || p.starTimer > 0) return;
     p.hp--;
+    p.energyPower = false;
+    p.groundPounding = false;
     p.invulnTimer = 1.6;
     p.vx = knockDir * 280;
     p.vy = -520;
@@ -664,6 +836,57 @@ export class GameplayScene {
       this.callbacks.onGameOver?.();
     } else {
       this.reset(true);
+    }
+  }
+
+  _updateProjectiles(dt) {
+    for (let i = this.projectiles.length - 1; i >= 0; i--) {
+      const pr = this.projectiles[i];
+      pr.life -= dt;
+      pr.x += pr.vx * dt;
+      if (this.tick % 2 === 0) {
+        this.spawnParticles(pr.x, pr.y, 1, {
+          color: ['#4be6ff', '#ffffff'],
+          speed: 55,
+          gravity: 0,
+          size: 4,
+          life: 0.18,
+          spreadY: 0,
+        });
+      }
+
+      let hit = false;
+      const box = { x: pr.x - pr.r, y: pr.y - pr.r, w: pr.r * 2, h: pr.r * 2 };
+      for (const c of this.level.crates) {
+        if (!c.broken && aabbOverlap(box, c)) {
+          this._breakCrate(c, true);
+          hit = true;
+          break;
+        }
+      }
+      if (!hit) {
+        for (const e of this.enemies) {
+          if (!e.alive) continue;
+          const eBox = { x: e.x - e.w / 2, y: e.y - e.h, w: e.w, h: e.h };
+          if (aabbOverlap(box, eBox)) {
+            this._defeatEnemy(e, true);
+            hit = true;
+            break;
+          }
+        }
+      }
+      if (!hit && this.boss && this.boss.alive && this.boss.hurtTimer <= 0) {
+        const b = this.boss;
+        const bBox = { x: b.x - b.w / 2, y: b.y - b.h, w: b.w, h: b.h };
+        if (aabbOverlap(box, bBox)) {
+          this._damageBoss(true);
+          hit = true;
+        }
+      }
+
+      if (hit || pr.life <= 0) {
+        this.projectiles.splice(i, 1);
+      }
     }
   }
 
@@ -735,7 +958,7 @@ export class GameplayScene {
           life: 0.55,
           spreadY: -110,
         });
-        this.spawnPopup(sc.x, sc.y - 30, '★ MOEDA-ESTRELA!', '#ffe44d');
+        this.spawnPopup(sc.x, sc.y - 30, '💎 CRISTAL DE DADOS!', '#d45bff');
       }
     }
   }
@@ -757,6 +980,10 @@ export class GameplayScene {
           this.sound.playStarPickup();
           this.sound.startMusic('star');
           this.callbacks.onStarPowerCollected?.();
+        } else if (it.type === 'potion') {
+          p.energyPower = true;
+          this.sound.playStarPickup();
+          this.spawnPopup(p.x, p.y - 76, '⚡ BOLA DE ENERGIA!', '#4be6ff');
         } else if (it.type === 'heart') {
           p.hp = Math.min(p.maxHp, p.hp + 1);
           this.sound.playStarCoin();
@@ -864,6 +1091,23 @@ export class GameplayScene {
     }
   }
 
+  _updateFireBars() {
+    const p = this.player;
+    const px = p.x;
+    const py = p.y - 32;
+    for (const fb of this.level.fireBars || []) {
+      const ang = this.elapsed * fb.speed + (fb.phase || 0);
+      for (let i = 1; i <= fb.orbs; i++) {
+        const ox = fb.x + Math.cos(ang) * i * 24;
+        const oy = fb.y + Math.sin(ang) * i * 24;
+        if (Math.hypot(px - ox, py - oy) < 22) {
+          this._hurtPlayer(px < ox ? -1 : 1);
+          return;
+        }
+      }
+    }
+  }
+
   _updateCheckpointAndGoal() {
     const p = this.player;
     const cp = this.level.checkpoint;
@@ -901,21 +1145,26 @@ export class GameplayScene {
   }
 
   _finishVictory() {
-    const starCoins = this.starCoinsCollected.filter(Boolean).length;
-    // Star rating: 1 for clear, +1 for >= 15 coins or >= 1 star coin, +1 for >= 2 star coins or fast clear
+    const crystals = this.starCoinsCollected.filter(Boolean).length;
     let stars = 1;
-    if (starCoins >= 1 || this.coins >= 15) stars = 2;
-    if (starCoins >= 2 || (starCoins >= 1 && this.elapsed <= this.levelMeta.parTime)) stars = 3;
+    if (crystals >= 1 || this.coins >= 25) stars = 2;
+    if (crystals >= 3 || (crystals >= 2 && this.elapsed <= this.levelMeta.parTime)) stars = 3;
+
+    const hasNextStageInWorld = this.stageIndex < STAGES_PER_WORLD - 1;
+    const hasNextWorld = this.worldIndex < WORLD_NODES.length - 1;
 
     this.callbacks.onVictory?.({
-      levelIndex: this.levelIndex,
+      worldIndex: this.worldIndex,
+      stageIndex: this.stageIndex,
       coins: this.coins,
-      starCoins,
+      starCoins: crystals,
+      crystalsArray: [...this.starCoinsCollected],
       stars,
       time: this.elapsed,
       lives: this.state.lives,
-      hasNextLevel: this.levelIndex < WORLD_NODES.length - 1,
-      isFinalBoss: Boolean(this.levelMeta.isBoss),
+      hasNextLevel: hasNextStageInWorld || hasNextWorld,
+      isWorldBoss: this.levelMeta.kind === 'castle',
+      isFinalBoss: Boolean(this.levelMeta.isFinalBoss),
     });
   }
 
@@ -971,9 +1220,22 @@ export class GameplayScene {
     // 7. Victory Star Flagpole
     this._renderGoalFlag(ctx, time);
 
-    // 8. Enemies & Boss
+    // 8. Enemies, Boss & Energy Projectiles
     this._renderEnemies(ctx, time);
     this._renderBoss(ctx, time);
+
+    for (const pr of this.projectiles) {
+      ctx.save();
+      const grad = ctx.createRadialGradient(pr.x, pr.y, 2, pr.x, pr.y, pr.r + 6);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.45, '#4be6ff');
+      grad.addColorStop(1, 'rgba(30, 120, 255, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, pr.r + 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
 
     // 9. Bruno, o Aventureiro (REAL extracted sprite animations!)
     const p = this.player;
@@ -1118,7 +1380,33 @@ export class GameplayScene {
         continue;
       }
 
-      if (pl.kind === 'stone' || isCastle) {
+      if (pl.kind === 'conveyor') {
+        // Animated Mario Wii Conveyor Belt!
+        ctx.save();
+        roundedRect(ctx, pl.x, pl.y, pl.w, pl.h, 10);
+        ctx.fillStyle = '#3c334d';
+        ctx.strokeStyle = '#1b1129';
+        ctx.lineWidth = 3.5;
+        ctx.fill();
+        ctx.stroke();
+
+        const dir = (pl.speed || 130) >= 0 ? 1 : -1;
+        const step = 28;
+        const shift = ((time * Math.abs(pl.speed || 130) * dir) % step + step) % step;
+        ctx.strokeStyle = '#ffd942';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for (let cx = pl.x + shift; cx < pl.x + pl.w - 10; cx += step) {
+          ctx.moveTo(cx, pl.y + 8);
+          ctx.lineTo(cx + dir * 9, pl.y + pl.h / 2);
+          ctx.lineTo(cx, pl.y + pl.h - 8);
+        }
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+
+      if (pl.kind === 'stone' || pl.kind === 'stone_plat' || isCastle) {
         // Textured beveled castle stone masonry
         ctx.save();
         roundedRect(ctx, pl.x, pl.y, pl.w, pl.h, 8);
@@ -1208,6 +1496,24 @@ export class GameplayScene {
       }
       ctx.restore();
     }
+
+    // Crumbling Glitch Blocks (CodeVerso mechanic!)
+    for (const gb of this.level.glitchBlocks || []) {
+      if (gb.state === 'gone') continue;
+      ctx.save();
+      const jx = gb.state === 'shaking' ? Math.sin(time * 75) * 4 : 0;
+      roundedRect(ctx, gb.x + jx, gb.y, gb.w, gb.h, 8);
+      ctx.fillStyle = gb.state === 'shaking' ? '#ff4fa3' : '#322066';
+      ctx.strokeStyle = '#4be6ff';
+      ctx.lineWidth = 3;
+      ctx.fill();
+      ctx.stroke();
+      // Digital glitch bars
+      ctx.fillStyle = gb.state === 'shaking' ? '#fff06a' : 'rgba(75, 230, 255, 0.55)';
+      ctx.fillRect(gb.x + jx + 8, gb.y + 8, gb.w * 0.45, 5);
+      ctx.fillRect(gb.x + jx + gb.w * 0.4, gb.y + 20, gb.w * 0.48, 5);
+      ctx.restore();
+    }
   }
 
   _renderSignsAndCheckpoint(ctx, time) {
@@ -1273,6 +1579,32 @@ export class GameplayScene {
       ctx.restore();
     }
 
+    // Spinning Fire / Cyber Laser Bars (Mario Castle hallmark!)
+    for (const fb of this.level.fireBars || []) {
+      const ang = this.elapsed * fb.speed + (fb.phase || 0);
+      ctx.save();
+      ctx.fillStyle = '#4f3d6e';
+      ctx.strokeStyle = '#1b0e2e';
+      ctx.lineWidth = 3;
+      roundedRect(ctx, fb.x - 14, fb.y - 14, 28, 28, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      for (let i = 1; i <= fb.orbs; i++) {
+        const ox = fb.x + Math.cos(ang) * i * 24;
+        const oy = fb.y + Math.sin(ang) * i * 24;
+        const g = ctx.createRadialGradient(ox, oy, 2, ox, oy, 13);
+        g.addColorStop(0, '#fff7a8');
+        g.addColorStop(0.5, '#ff7b1c');
+        g.addColorStop(1, 'rgba(255, 45, 45, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(ox, oy, 13, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     for (const b of this.level.bounces) {
       const squish = b.bounceAnim > 0 ? 1 + Math.sin((b.bounceAnim / 0.35) * Math.PI) * 0.35 : 1;
       ctx.save();
@@ -1333,32 +1665,27 @@ export class GameplayScene {
       ctx.restore();
     }
 
-    // Giant Mario Wii U Star Coins
+    // 3 Cristais de Dados per stage (Mario Wii Star Coins equivalent!)
     for (const sc of this.level.starCoins) {
       if (sc.collected) continue;
       const bob = Math.sin(time * 4 + sc.index) * 6;
       ctx.save();
       ctx.translate(sc.x, sc.y + bob);
-      const g = ctx.createRadialGradient(0, 0, 5, 0, 0, 36);
-      g.addColorStop(0, 'rgba(255, 240, 120, 0.8)');
-      g.addColorStop(1, 'rgba(255, 210, 40, 0)');
+      const g = ctx.createRadialGradient(0, 0, 5, 0, 0, 38);
+      g.addColorStop(0, 'rgba(218, 120, 255, 0.85)');
+      g.addColorStop(1, 'rgba(160, 60, 255, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(0, 0, 36, 0, Math.PI * 2);
+      ctx.arc(0, 0, 38, 0, Math.PI * 2);
       ctx.fill();
 
-      ctx.fillStyle = '#ffca1a';
-      ctx.strokeStyle = '#4e2304';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.arc(0, 0, 23, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      drawStarShape(ctx, 0, 0, 14, 6.5, '#fff8a8', '#7a3f00', 2);
+      if (!drawItemSprite(ctx, 'gem', 0, 0, 48)) {
+        drawStarShape(ctx, 0, 0, 22, 10, '#d45bff', '#2d144a', 3);
+      }
       ctx.restore();
     }
 
-    // Spawned Crate Pickups (real extracted Power Star & Heart sprites!)
+    // Spawned Crate Pickups (Power Star, Energy Potion & Heart)
     for (const it of this.pickups) {
       ctx.save();
       ctx.translate(it.x, it.y);
@@ -1366,6 +1693,14 @@ export class GameplayScene {
         ctx.rotate(Math.sin(time * 6) * 0.14);
         if (!drawItemSprite(ctx, 'star', 0, 0, 48)) {
           drawStarShape(ctx, 0, 0, 24, 11, '#ffe44d', '#4e2304', 3.2);
+        }
+      } else if (it.type === 'potion') {
+        ctx.rotate(Math.sin(time * 5) * 0.1);
+        if (!drawItemSprite(ctx, 'potion', 0, 0, 44)) {
+          ctx.fillStyle = '#4be6ff';
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
         }
       } else {
         if (!drawItemSprite(ctx, 'heart', 0, 0, 38)) {

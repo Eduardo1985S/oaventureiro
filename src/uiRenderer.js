@@ -5,7 +5,7 @@ import { getRockPattern, drawLushGrassCap, drawLeafyBush } from './textures.js';
 import { drawItemSprite } from './assets.js';
 
 export function roundedRect(ctx, x, y, w, h, r) {
-  const rr = Math.min(r, w / 2, h / 2);
+  const rr = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
   ctx.beginPath();
   ctx.moveTo(x + rr, y);
   ctx.arcTo(x + w, y, x + w, y + h, rr);
@@ -244,7 +244,7 @@ export function renderMainMenu(ctx, width, height, time, uiState) {
   ctx.font = '800 13px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('v0.4.0', 64, height - 28);
+  ctx.fillText('v0.5.0', 64, height - 28);
   ctx.restore();
 
   // Razor-sharp 512x512 HD Key Art Hero Bruno leaping cheerfully on left!
@@ -496,12 +496,12 @@ export function renderCreditsModal(ctx, width, height, uiState) {
   if (line) ctx.fillText(line, box.x + 54, sy);
 
   const lines = [
-    ['🎮  Mover Bruno:', 'Setas (← →) ou A / D'],
-    ['⬆  Pular (altura variável):', 'Espaço, W ou Seta ↑'],
-    ['🌀  Planador Rayman:', 'Segure Pulo no ar durante a queda'],
-    ['👊  Soco Flutuante Rayman:', 'Z, X, J, Shift ou Clique do Mouse'],
-    ['🗺  Mapa-Múndi (7 Mundos):', '← → ou Clique na ilha para ver Bruno caminhar até lá'],
-    ['⏸  Pausar:', 'P ou Esc'],
+    ['🎮  Mover & Pular:', 'Setas / WASD  •  Espaço / W / ↑ (altura variável)'],
+    ['🌀  Planador & Wall Jump:', 'Segure Pulo no ar p/ planar  •  Pule na parede p/ escalar'],
+    ['⬇  Ground Pound:', 'S ou ↓ no ar para esmagar caixas e inimigos'],
+    ['👊  Soco & Bola de Energia:', 'Z, X, J, Shift ou Clique (Poção ativa tiro de energia!)'],
+    ['🗺  Mapa Mario Wii (7×6):', '42 fases (incluindo Torres Verticais e Castelos de Chefe!)'],
+    ['⏸  Pausar / Voltar:', 'P ou Esc'],
   ];
   lines.forEach(([k, v], i) => {
     const y = box.y + 180 + i * 36;
@@ -569,25 +569,71 @@ export function renderGameplayHUD(ctx, width, game, state, time) {
   ctx.strokeText(coinTxt, 334, 47);
   ctx.fillText(coinTxt, 334, 47);
 
-  // Top-center 3 Star Coins (New Super Mario Bros. U hallmark!)
-  roundedRect(ctx, width / 2 - 110, 16, 220, 56, 28);
-  ctx.fillStyle = 'rgba(32, 16, 62, 0.78)';
+  // Top-center 3 Cristais de Dados + sleek Stage Progress Mini-Bar!
+  roundedRect(ctx, width / 2 - 120, 14, 240, 62, 26);
+  ctx.fillStyle = 'rgba(32, 16, 62, 0.8)';
   ctx.strokeStyle = '#ffd942';
   ctx.lineWidth = 3;
   ctx.fill();
   ctx.stroke();
   for (let i = 0; i < 3; i++) {
     const collected = game.starCoinsCollected[i];
-    drawStarShape(
-      ctx,
-      width / 2 - 58 + i * 58,
-      44,
-      19,
-      9,
-      collected ? '#ffd93d' : 'rgba(130, 115, 165, 0.4)',
-      '#2d144a',
-      2.6
-    );
+    const gx = width / 2 - 58 + i * 58;
+    if (collected && drawItemSprite(ctx, 'gem', gx, 38, 34)) {
+      continue;
+    }
+    ctx.save();
+    ctx.translate(gx, 38);
+    ctx.beginPath();
+    ctx.moveTo(0, -13);
+    ctx.lineTo(10, 0);
+    ctx.lineTo(0, 13);
+    ctx.lineTo(-10, 0);
+    ctx.closePath();
+    ctx.fillStyle = collected ? '#d45bff' : 'rgba(130, 115, 165, 0.35)';
+    ctx.strokeStyle = '#2d144a';
+    ctx.lineWidth = 2.4;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Stage progress mini-bar (0% -> 100%, works for horizontal & vertical tower stages!)
+  const progRatio = game.level.isVertical
+    ? Math.max(0, Math.min(1, 1 - (game.player.y - game.level.goal.y) / Math.max(1, game.level.spawn.y - game.level.goal.y)))
+    : Math.max(0, Math.min(1, (game.player.x - game.level.spawn.x) / Math.max(1, game.level.goal.x - game.level.spawn.x)));
+  const pBarW = 186;
+  const pBarX = width / 2 - pBarW / 2;
+  const pBarY = 62;
+  roundedRect(ctx, pBarX, pBarY, pBarW, 7, 3.5);
+  ctx.fillStyle = 'rgba(18, 8, 36, 0.75)';
+  ctx.fill();
+  roundedRect(ctx, pBarX, pBarY, Math.max(8, pBarW * progRatio), 7, 3.5);
+  ctx.fillStyle = '#4be6ff';
+  ctx.fill();
+  // Checkpoint marker dot on progress bar
+  if (game.level.checkpoint) {
+    const cpRatio = game.level.isVertical
+      ? Math.max(0, Math.min(1, 1 - (game.level.checkpoint.y - game.level.goal.y) / Math.max(1, game.level.spawn.y - game.level.goal.y)))
+      : Math.max(0, Math.min(1, (game.level.checkpoint.x - game.level.spawn.x) / Math.max(1, game.level.goal.x - game.level.spawn.x)));
+    ctx.fillStyle = game.level.checkpoint.active ? '#6fe04b' : '#ffe44d';
+    ctx.beginPath();
+    ctx.arc(pBarX + pBarW * cpRatio, pBarY + 3.5, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Energy Potion active indicator badge (top-left under main pill)
+  if (game.player.energyPower) {
+    roundedRect(ctx, 20, 82, 200, 28, 14);
+    ctx.fillStyle = 'rgba(18, 56, 118, 0.86)';
+    ctx.strokeStyle = '#4be6ff';
+    ctx.lineWidth = 2.4;
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 13px "Trebuchet MS", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('⚡ BOLA DE ENERGIA ATIVA', 120, 97);
   }
 
   // Top-right Stage name, Timer & Pause button
@@ -638,8 +684,14 @@ export function renderGameplayHUD(ctx, width, game, state, time) {
     ctx.fillText('★ ESTRELA DE PODER ★', width / 2, by + 11);
   }
 
-  // Boss HP Bar appears cleanly as Bruno approaches the Boss Arena
-  if (game.boss && game.boss.alive && game.player.x > game.boss.minX - 520) {
+  // Boss HP Bar appears cleanly as Bruno enters the Boss Arena (respects vertical towers too!)
+  const inBossRange =
+    game.boss &&
+    game.boss.alive &&
+    (game.level.isVertical
+      ? game.player.y < game.boss.y + 420
+      : game.player.x > game.boss.minX - 520);
+  if (inBossRange) {
     const bw = 440;
     const bx = width / 2 - bw / 2;
     const by = heightSafeBossY();
@@ -876,7 +928,7 @@ export function renderVictoryModal(ctx, width, height, result, time, uiState) {
   const timeStr = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   const rows = [
     ['🪙  Moedas:', String(result.coins).padStart(3, '0')],
-    ['⭐  Moedas-Estrela:', `${result.starCoins} / 3`],
+    ['💎  Cristais de Dados:', `${result.starCoins} / 3`],
     ['⏱  Tempo:', timeStr],
     ['❤  Vidas restantes:', String(result.lives)],
   ];
