@@ -1,6 +1,7 @@
 import { drawBruno, drawBrunoPortrait } from './brunoRenderer.js';
 import { drawParallaxBackdrop, drawFlower } from './scenery.js';
 import { ACHIEVEMENTS } from './state.js';
+import { getRockPattern, drawLushGrassCap, drawLeafyBush } from './textures.js';
 
 export function roundedRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -198,32 +199,45 @@ export function drawLogo(ctx, cx, cy, time) {
 export function renderMainMenu(ctx, width, height, time, uiState) {
   drawParallaxBackdrop(ctx, width, height, time * 26, time, 'meadow');
 
-  // Foreground mossy cliff on the left for Bruno
+  // Foreground textured mossy cliff on the left for Bruno (matching Image 2!)
   ctx.save();
-  ctx.fillStyle = '#7c533c';
-  ctx.strokeStyle = '#2e1612';
-  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(0, height);
   ctx.lineTo(0, 505);
-  ctx.lineTo(425, 515);
-  ctx.lineTo(470, 595);
-  ctx.lineTo(450, height);
+  ctx.lineTo(428, 515);
+  ctx.lineTo(474, 598);
+  ctx.lineTo(454, height);
   ctx.closePath();
+  ctx.fillStyle = getRockPattern(ctx) || '#7c533c';
   ctx.fill();
+  const cliffShade = ctx.createLinearGradient(0, 505, 0, height);
+  cliffShade.addColorStop(0, 'rgba(255,235,210,0.08)');
+  cliffShade.addColorStop(1, 'rgba(30,12,24,0.45)');
+  ctx.fillStyle = cliffShade;
+  ctx.fill();
+  ctx.strokeStyle = '#2d1514';
+  ctx.lineWidth = 4;
   ctx.stroke();
 
-  // Lush grassy lip on cliff
-  const grassGrad = ctx.createLinearGradient(0, 488, 0, 540);
-  grassGrad.addColorStop(0, '#8bf04c');
-  grassGrad.addColorStop(1, '#319c34');
-  ctx.fillStyle = grassGrad;
-  roundedRect(ctx, -16, 488, 452, 40, 20);
-  ctx.fill();
-  ctx.stroke();
+  // Lush layered overhanging grass lip & bushes
+  drawLeafyBush(ctx, 48, 504, 1.0);
+  drawLeafyBush(ctx, 402, 512, 0.85);
+  drawLushGrassCap(ctx, -10, 496, 446, false);
 
-  drawFlower(ctx, 70, 492, time, '#ffffff');
-  drawFlower(ctx, 375, 496, time, '#ffe066');
+  drawFlower(ctx, 94, 496, time, '#ffffff');
+  drawFlower(ctx, 365, 500, time, '#ffe066');
+  ctx.restore();
+
+  // Version tag pill (bottom-left)
+  ctx.save();
+  roundedRect(ctx, 18, height - 42, 86, 28, 14);
+  ctx.fillStyle = 'rgba(26, 12, 52, 0.72)';
+  ctx.fill();
+  ctx.fillStyle = '#d3c4ff';
+  ctx.font = '800 13px "Trebuchet MS", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('v0.2.0', 61, height - 28);
   ctx.restore();
 
   // Heroic animated limbless Bruno jumping cheerfully on left!

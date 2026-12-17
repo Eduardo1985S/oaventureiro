@@ -1,6 +1,7 @@
 import { drawBruno, drawBrunoPortrait } from './brunoRenderer.js';
 import { drawCloud, drawDistantCastle, drawRuinsArch, drawWaterfall, drawFlower } from './scenery.js';
 import { WORLD_NODES, isNodeUnlocked, getTotalStars } from './state.js';
+import { getRockPattern, getIslandGrassPattern } from './textures.js';
 
 // Curved control points between consecutive map nodes (Wii U organic island roads)
 const PATH_CONTROLS = [
@@ -290,25 +291,31 @@ export class WorldMapController {
     ctx.ellipse(635, 398, 565, 222, -0.04, 0, Math.PI * 2);
     ctx.fill();
 
-    // Rocky brown cliff under-rim
-    ctx.fillStyle = '#8b5732';
-    ctx.strokeStyle = '#3c1e0e';
-    ctx.lineWidth = 4;
+    // Rocky brown faceted cliff under-rim
+    ctx.fillStyle = getRockPattern(ctx) || '#8b5732';
+    ctx.strokeStyle = '#361a0e';
+    ctx.lineWidth = 4.2;
     ctx.beginPath();
-    ctx.ellipse(635, 400, 545, 206, -0.04, 0, Math.PI * 2);
+    ctx.ellipse(635, 404, 546, 208, -0.04, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
 
-    // Lush emerald grassland top
-    const landGrad = ctx.createLinearGradient(120, 180, 1100, 560);
-    landGrad.addColorStop(0, '#74e34b');
-    landGrad.addColorStop(0.55, '#4ac448');
-    landGrad.addColorStop(1, '#379c49');
-    ctx.fillStyle = landGrad;
+    // Lush painterly textured emerald grassland top
+    ctx.save();
     ctx.beginPath();
     ctx.ellipse(635, 384, 540, 198, -0.04, 0, Math.PI * 2);
+    ctx.fillStyle = getIslandGrassPattern(ctx) || '#4ac448';
     ctx.fill();
+    const landShade = ctx.createLinearGradient(120, 180, 1100, 560);
+    landShade.addColorStop(0, 'rgba(210, 255, 130, 0.25)');
+    landShade.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
+    landShade.addColorStop(1, 'rgba(20, 82, 42, 0.28)');
+    ctx.fillStyle = landShade;
+    ctx.fill();
+    ctx.strokeStyle = '#205926';
+    ctx.lineWidth = 4;
     ctx.stroke();
+    ctx.restore();
 
     // Rolling hills shading & highland plateau around Castle (1-★)
     ctx.fillStyle = '#3aa444';

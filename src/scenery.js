@@ -86,30 +86,76 @@ export function drawRuinsArch(ctx, x, y, scale = 1) {
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  ctx.fillStyle = '#8b99b8';
-  ctx.strokeStyle = '#3b425c';
-  ctx.lineWidth = 2.4;
+  const stoneGrad = ctx.createLinearGradient(-34, -80, 34, 14);
+  stoneGrad.addColorStop(0, '#adb9d4');
+  stoneGrad.addColorStop(0.55, '#8694b5');
+  stoneGrad.addColorStop(1, '#5c6685');
+  ctx.fillStyle = stoneGrad;
+  ctx.strokeStyle = '#333a54';
+  ctx.lineWidth = 2.6;
 
   // Pillars
-  ctx.fillRect(-34, -48, 16, 62);
-  ctx.strokeRect(-34, -48, 16, 62);
-  ctx.fillRect(18, -48, 16, 62);
-  ctx.strokeRect(18, -48, 16, 62);
+  ctx.fillRect(-36, -48, 18, 64);
+  ctx.strokeRect(-36, -48, 18, 64);
+  ctx.fillRect(18, -48, 18, 64);
+  ctx.strokeRect(18, -48, 18, 64);
 
-  // Archway top
+  // Masonry joints on pillars
+  ctx.strokeStyle = 'rgba(42, 48, 72, 0.55)';
+  ctx.lineWidth = 1.8;
+  for (const py of [-32, -14, 2]) {
+    ctx.beginPath();
+    ctx.moveTo(-36, py);
+    ctx.lineTo(-18, py);
+    ctx.moveTo(18, py);
+    ctx.lineTo(36, py);
+    ctx.stroke();
+  }
+
+  // Archway stone ring
+  ctx.fillStyle = stoneGrad;
+  ctx.strokeStyle = '#333a54';
+  ctx.lineWidth = 2.6;
   ctx.beginPath();
-  ctx.arc(0, -46, 34, Math.PI, 0);
+  ctx.arc(0, -46, 36, Math.PI, 0);
   ctx.arc(0, -46, 18, 0, Math.PI, true);
   ctx.closePath();
   ctx.fill();
   ctx.stroke();
 
-  // Moss patches on arch
+  // Keystone wedge cuts
+  ctx.strokeStyle = 'rgba(42, 48, 72, 0.5)';
+  ctx.lineWidth = 1.8;
+  for (const a of [Math.PI * 1.25, Math.PI * 1.5, Math.PI * 1.75]) {
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 18, -46 + Math.sin(a) * 18);
+    ctx.lineTo(Math.cos(a) * 36, -46 + Math.sin(a) * 36);
+    ctx.stroke();
+  }
+
+  // Lush moss & hanging vines (matching Image 2 & Image 3!)
   ctx.fillStyle = '#5bd249';
+  ctx.strokeStyle = '#1f5e24';
+  ctx.lineWidth = 1.8;
   ctx.beginPath();
-  ctx.ellipse(-20, -73, 14, 6, -0.3, 0, Math.PI * 2);
-  ctx.ellipse(16, -72, 12, 5, 0.35, 0, Math.PI * 2);
+  ctx.ellipse(-20, -76, 15, 7, -0.32, 0, Math.PI * 2);
   ctx.fill();
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.ellipse(16, -74, 13, 6, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Hanging green vines
+  ctx.strokeStyle = '#37a637';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-12, -70);
+  ctx.quadraticCurveTo(-15, -55, -10, -40);
+  ctx.moveTo(14, -68);
+  ctx.quadraticCurveTo(18, -56, 14, -44);
+  ctx.stroke();
 
   ctx.restore();
 }

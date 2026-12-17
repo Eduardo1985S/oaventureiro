@@ -7,6 +7,14 @@ import { drawBruno } from './brunoRenderer.js';
 import { drawParallaxBackdrop, drawFlower } from './scenery.js';
 import { drawStarShape, roundedRect } from './uiRenderer.js';
 import { WORLD_NODES } from './state.js';
+import {
+  getRockPattern,
+  getCastlePattern,
+  getCrateSprite,
+  drawLushGrassCap,
+  drawLushTree,
+  drawLeafyBush,
+} from './textures.js';
 
 const TICK_DT = 1 / 60;
 const RISE_GRAVITY = 2815;
@@ -1026,118 +1034,172 @@ export class GameplayScene {
 
   _renderPlatforms(ctx, time) {
     const isCastle = this.level.theme === 'castle';
+    const rockPat = getRockPattern(ctx);
+    const castlePat = getCastlePattern(ctx);
 
     for (const pl of this.level.platforms) {
-      if (pl.x + pl.w < this.camX - 100 || pl.x > this.camX + 1380) continue;
+      if (pl.x + pl.w < this.camX - 160 || pl.x > this.camX + 1440) continue;
 
       if (pl.kind === 'bridge') {
-        // Iconic wooden plank rope bridge!
-        const planks = Math.max(3, Math.floor(pl.w / 28));
+        // Rich cartoon wooden rope bridge with end-posts, braided ropes & wood-grained planks!
+        const planks = Math.max(4, Math.floor(pl.w / 30));
         const pw = pl.w / planks;
         ctx.save();
-        // Rope line
-        ctx.strokeStyle = '#6c3e18';
-        ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.moveTo(pl.x, pl.y + 8);
-        ctx.quadraticCurveTo(pl.x + pl.w / 2, pl.y + 18, pl.x + pl.w, pl.y + 8);
-        ctx.stroke();
 
-        for (let i = 0; i < planks; i++) {
-          const t = (i + 0.5) / planks;
-          const sag = Math.sin(t * Math.PI) * 7;
-          ctx.fillStyle = i % 2 === 0 ? '#c47533' : '#a85f25';
-          ctx.strokeStyle = '#381a08';
-          ctx.lineWidth = 2.6;
-          roundedRect(ctx, pl.x + i * pw + 2, pl.y + sag, pw - 4, 16, 4);
+        // Wooden anchor posts on both ends
+        for (const postX of [pl.x - 4, pl.x + pl.w - 8]) {
+          ctx.fillStyle = '#8d4c1c';
+          ctx.strokeStyle = '#331506';
+          ctx.lineWidth = 3;
+          roundedRect(ctx, postX, pl.y - 26, 12, 42, 4);
           ctx.fill();
           ctx.stroke();
+          ctx.fillStyle = '#d48d44';
+          ctx.fillRect(postX + 2, pl.y - 24, 3, 36);
+        }
+
+        // Upper handrail rope + lower support rope
+        ctx.strokeStyle = '#4e270c';
+        ctx.lineWidth = 5.5;
+        ctx.beginPath();
+        ctx.moveTo(pl.x + 2, pl.y - 16);
+        ctx.quadraticCurveTo(pl.x + pl.w / 2, pl.y + 2, pl.x + pl.w - 2, pl.y - 16);
+        ctx.stroke();
+        ctx.strokeStyle = '#d4a359';
+        ctx.lineWidth = 2.6;
+        ctx.stroke();
+
+        // Vertical rope lashings
+        ctx.strokeStyle = '#a37133';
+        ctx.lineWidth = 2;
+        for (let i = 1; i < planks; i++) {
+          const t = i / planks;
+          const rx = pl.x + i * pw;
+          const topY = pl.y - 16 + Math.sin(t * Math.PI) * 9;
+          const botY = pl.y + Math.sin(t * Math.PI) * 8;
+          ctx.beginPath();
+          ctx.moveTo(rx, topY);
+          ctx.lineTo(rx, botY + 6);
+          ctx.stroke();
+        }
+
+        // Curved wood-grained planks with nail heads
+        for (let i = 0; i < planks; i++) {
+          const t = (i + 0.5) / planks;
+          const sag = Math.sin(t * Math.PI) * 8;
+          const px = pl.x + i * pw + 2;
+          const py = pl.y + sag;
+          const grad = ctx.createLinearGradient(0, py, 0, py + 17);
+          grad.addColorStop(0, i % 2 === 0 ? '#df9142' : '#cf7e33');
+          grad.addColorStop(1, '#7c3f14');
+          ctx.fillStyle = grad;
+          ctx.strokeStyle = '#331506';
+          ctx.lineWidth = 2.8;
+          roundedRect(ctx, px, py, pw - 4, 17, 4);
+          ctx.fill();
+          ctx.stroke();
+
+          // Plank sheen + iron nails
+          ctx.fillStyle = 'rgba(255, 228, 172, 0.35)';
+          ctx.fillRect(px + 3, py + 2.5, pw - 10, 3);
+          ctx.fillStyle = '#3d1c0a';
+          ctx.beginPath();
+          ctx.arc(px + 5, py + 9, 1.6, 0, Math.PI * 2);
+          ctx.arc(px + pw - 9, py + 9, 1.6, 0, Math.PI * 2);
+          ctx.fill();
         }
         ctx.restore();
         continue;
       }
 
       if (pl.kind === 'stone' || isCastle) {
-        // Castle stone blocks
+        // Textured beveled castle stone masonry
         ctx.save();
         roundedRect(ctx, pl.x, pl.y, pl.w, pl.h, 8);
-        ctx.fillStyle = '#53456b';
-        ctx.strokeStyle = '#211433';
-        ctx.lineWidth = 3.5;
+        ctx.fillStyle = castlePat || '#53456b';
         ctx.fill();
-        ctx.stroke();
 
-        // Stone brick lines
-        ctx.fillStyle = '#756494';
-        roundedRect(ctx, pl.x + 4, pl.y + 4, pl.w - 8, 12, 5);
+        // Top stone ledge bevel + subtle edge vignette
+        const topRim = ctx.createLinearGradient(0, pl.y, 0, pl.y + 18);
+        topRim.addColorStop(0, 'rgba(225, 215, 255, 0.28)');
+        topRim.addColorStop(1, 'rgba(225, 215, 255, 0)');
+        ctx.fillStyle = topRim;
         ctx.fill();
-        ctx.strokeStyle = 'rgba(26, 14, 42, 0.45)';
-        ctx.lineWidth = 2;
-        for (let bx = pl.x + 48; bx < pl.x + pl.w - 8; bx += 48) {
-          ctx.beginPath();
-          ctx.moveTo(bx, pl.y);
-          ctx.lineTo(bx, pl.y + pl.h);
-          ctx.stroke();
-        }
+
+        ctx.strokeStyle = '#1d102e';
+        ctx.lineWidth = 3.8;
+        ctx.stroke();
         ctx.restore();
         continue;
       }
 
-      // Lush grassy rocky cliffs & floating islands (Faithful to Image 2!)
+      // Lush Faceted Rock Cliff + Layered Grass Cap (Faithful to Image 2 Gameplay!)
       ctx.save();
-      roundedRect(ctx, pl.x, pl.y + 10, pl.w, pl.h - 10, 12);
-      const rockGrad = ctx.createLinearGradient(0, pl.y, 0, pl.y + pl.h);
-      rockGrad.addColorStop(0, '#9e6f56');
-      rockGrad.addColorStop(1, '#5e3d35');
-      ctx.fillStyle = rockGrad;
-      ctx.strokeStyle = '#2e1612';
-      ctx.lineWidth = 3.5;
-      ctx.fill();
-      ctx.stroke();
+      const isFloating = pl.kind === 'floating';
 
-      // Faceted stone pebbles texture
-      ctx.fillStyle = 'rgba(255, 224, 198, 0.14)';
-      for (let rx = pl.x + 18; rx < pl.x + pl.w - 28; rx += 54) {
-        roundedRect(ctx, rx, pl.y + 30, 26, 18, 6);
-        ctx.fill();
+      // Background painterly trees & bushes planted on wider ground segments
+      if (!isFloating && pl.w >= 480) {
+        drawLushTree(ctx, pl.x + 86, pl.y + 4, 0.92, time);
+        drawLeafyBush(ctx, pl.x + pl.w - 92, pl.y + 2, 0.95);
+      } else if (!isFloating && pl.w >= 260) {
+        drawLeafyBush(ctx, pl.x + 68, pl.y + 2, 0.85);
       }
 
-      // Vibrant emerald grass cap
-      const gGrad = ctx.createLinearGradient(0, pl.y - 2, 0, pl.y + 24);
-      gGrad.addColorStop(0, '#96f24e');
-      gGrad.addColorStop(0.55, '#4ac43b');
-      gGrad.addColorStop(1, '#268531');
-      ctx.fillStyle = gGrad;
-      roundedRect(ctx, pl.x - 4, pl.y - 2, pl.w + 8, 22, 11);
+      // Faceted polygonal rock slab body
+      roundedRect(ctx, pl.x, pl.y + 10, pl.w, pl.h - 10, isFloating ? 16 : 10);
+      ctx.fillStyle = rockPat || '#8b5a4e';
       ctx.fill();
+
+      // Subtle vertical atmospheric shadow toward bottom of deep cliffs
+      const shade = ctx.createLinearGradient(0, pl.y + 12, 0, pl.y + pl.h);
+      shade.addColorStop(0, 'rgba(255, 230, 200, 0.08)');
+      shade.addColorStop(0.35, 'rgba(0, 0, 0, 0)');
+      shade.addColorStop(1, 'rgba(28, 12, 26, 0.42)');
+      ctx.fillStyle = shade;
+      ctx.fill();
+
+      ctx.strokeStyle = '#2d1514';
+      ctx.lineWidth = 3.8;
       ctx.stroke();
+
+      // Layered overhanging cartoon grass cap with blades & scalloped tufts!
+      drawLushGrassCap(ctx, pl.x, pl.y, pl.w, isFloating);
 
       // Decorative swaying flowers on wider grass chunks
       if (pl.w >= 180) {
-        drawFlower(ctx, pl.x + 42, pl.y, time, '#ffffff');
-        if (pl.w >= 420) drawFlower(ctx, pl.x + pl.w - 58, pl.y, time, '#ffe066');
+        drawFlower(ctx, pl.x + 42, pl.y - 1, time, '#ffffff');
+        if (pl.w >= 420) drawFlower(ctx, pl.x + pl.w - 58, pl.y - 1, time, '#ffe066');
       }
       ctx.restore();
     }
 
-    // Moving platforms (glowing gold-trimmed sky platforms)
+    // Moving platforms (beveled golden relic sky slabs)
     for (const mp of this.movingPlatforms) {
       ctx.save();
       roundedRect(ctx, mp.x, mp.y, mp.w, mp.h, 12);
       const grad = ctx.createLinearGradient(0, mp.y, 0, mp.y + mp.h);
-      grad.addColorStop(0, '#ffd942');
-      grad.addColorStop(1, '#c97810');
+      grad.addColorStop(0, '#ffe666');
+      grad.addColorStop(0.5, '#f2a418');
+      grad.addColorStop(1, '#a85a08');
       ctx.fillStyle = grad;
       ctx.strokeStyle = '#381706';
       ctx.lineWidth = 3.5;
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = '#fff5b8';
-      ctx.beginPath();
-      ctx.arc(mp.x + 18, mp.y + mp.h / 2, 5, 0, Math.PI * 2);
-      ctx.arc(mp.x + mp.w - 18, mp.y + mp.h / 2, 5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      roundedRect(ctx, mp.x + 8, mp.y + 4, mp.w - 16, 7, 3);
       ctx.fill();
+
+      ctx.fillStyle = '#fff5b8';
+      ctx.strokeStyle = '#4e2304';
+      ctx.lineWidth = 2;
+      for (const rx of [mp.x + 18, mp.x + mp.w - 18]) {
+        ctx.beginPath();
+        ctx.arc(rx, mp.y + mp.h / 2, 5.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     }
   }
@@ -1239,34 +1301,8 @@ export class GameplayScene {
   _renderCrates(ctx) {
     for (const c of this.level.crates) {
       if (c.broken) continue;
-      ctx.save();
-      roundedRect(ctx, c.x, c.y, c.w, c.h, 7);
-      const grad = ctx.createLinearGradient(c.x, c.y, c.x, c.y + c.h);
-      grad.addColorStop(0, '#de9440');
-      grad.addColorStop(1, '#9b5518');
-      ctx.fillStyle = grad;
-      ctx.strokeStyle = '#381706';
-      ctx.lineWidth = 3.2;
-      ctx.fill();
-      ctx.stroke();
-
-      // Inner wood frame
-      ctx.strokeStyle = '#5c2c0c';
-      ctx.lineWidth = 2.5;
-      ctx.strokeRect(c.x + 7, c.y + 7, c.w - 14, c.h - 14);
-
-      // Golden Star Emblem (matching Image 2!)
-      drawStarShape(
-        ctx,
-        c.x + c.w / 2,
-        c.y + c.h / 2,
-        13,
-        6,
-        c.content === 'star' ? '#fff266' : c.content === 'heart' ? '#ff758f' : '#ffd54a',
-        '#4e2308',
-        2.2
-      );
-      ctx.restore();
+      const sprite = getCrateSprite(c.content);
+      ctx.drawImage(sprite, c.x - 4, c.y - 4, c.w + 8, c.h + 8);
     }
   }
 
@@ -1391,82 +1427,136 @@ export class GameplayScene {
       ctx.save();
       ctx.translate(e.x, e.y);
       if (!e.alive) {
-        ctx.scale(1.3, 0.35);
+        ctx.scale(1.34, 0.34);
       }
 
-      const waddle = Math.sin(time * 10 + e.animOffset) * 3;
+      const waddle = Math.sin(time * 10 + e.animOffset) * 3.2;
       const dir = e.vx >= 0 ? 1 : -1;
 
       if (e.type === 'flyer') {
-        // Winged angry mushroom!
         const flap = Math.sin(time * 16 + e.animOffset) * 10;
         ctx.fillStyle = '#ffffff';
-        ctx.strokeStyle = '#2b1208';
-        ctx.lineWidth = 2.6;
+        ctx.strokeStyle = '#25100c';
+        ctx.lineWidth = 2.8;
         ctx.beginPath();
-        ctx.ellipse(-26, -24 + flap * 0.5, 14, 7, -0.35, 0, Math.PI * 2);
-        ctx.ellipse(26, -24 + flap * 0.5, 14, 7, 0.35, 0, Math.PI * 2);
+        ctx.ellipse(-28, -26 + flap * 0.5, 15, 7.5, -0.35, 0, Math.PI * 2);
+        ctx.ellipse(28, -26 + flap * 0.5, 15, 7.5, 0.35, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
 
-      // Feet
-      ctx.fillStyle = '#5c2c12';
-      ctx.strokeStyle = '#2b1208';
+      // Stubby cartoon feet (matching Image 2 Goomba!)
+      ctx.fillStyle = '#5c280e';
+      ctx.strokeStyle = '#25100c';
       ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.ellipse(-10 + waddle, -5, 9, 6, 0, 0, Math.PI * 2);
-      ctx.ellipse(10 - waddle, -5, 9, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(-11 + waddle, -5.5, 10, 6.5, -0.1, 0, Math.PI * 2);
+      ctx.ellipse(11 - waddle, -5.5, 10, 6.5, 0.1, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      // Angry Goomba/Mushroom body (Matching Image 2!)
-      const capGrad = ctx.createLinearGradient(0, -40, 0, -6);
-      capGrad.addColorStop(0, e.type === 'flyer' ? '#b842e8' : '#b86a35');
-      capGrad.addColorStop(1, e.type === 'flyer' ? '#6a1c9a' : '#733814');
+      // Pale cream mushroom stem beneath cap
+      ctx.fillStyle = '#ffe5c2';
+      ctx.beginPath();
+      ctx.ellipse(0, -13, 14, 9, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      // Chunky Rounded Triangular Mushroom Cap (Faithful to Image 2!)
+      const capGrad = ctx.createRadialGradient(-7, -34, 4, 0, -24, 30);
+      if (e.type === 'flyer') {
+        capGrad.addColorStop(0, '#d870ff');
+        capGrad.addColorStop(0.55, '#9b30d9');
+        capGrad.addColorStop(1, '#56147d');
+      } else {
+        capGrad.addColorStop(0, '#d98947');
+        capGrad.addColorStop(0.55, '#a85a24');
+        capGrad.addColorStop(1, '#663010');
+      }
       ctx.fillStyle = capGrad;
       ctx.beginPath();
-      ctx.moveTo(-22, -10);
-      ctx.quadraticCurveTo(-24, -40, 0, -42);
-      ctx.quadraticCurveTo(24, -40, 22, -10);
-      ctx.quadraticCurveTo(0, -4, -22, -10);
+      ctx.moveTo(-25, -13);
+      ctx.quadraticCurveTo(-28, -28, -12, -41);
+      ctx.quadraticCurveTo(0, -47, 12, -41);
+      ctx.quadraticCurveTo(28, -28, 25, -13);
+      ctx.quadraticCurveTo(0, -7, -25, -13);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      // Angry Eyes & Fangs
-      ctx.fillStyle = '#ffffff';
+      // Glossy top cap shine
+      ctx.fillStyle = 'rgba(255, 232, 195, 0.45)';
       ctx.beginPath();
-      ctx.ellipse(-7 + dir * 2, -23, 5, 6.5, 0, 0, Math.PI * 2);
-      ctx.ellipse(7 + dir * 2, -23, 5, 6.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(-7, -36, 7.5, 3.6, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Fierce Eyes
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#25100c';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.ellipse(-7.5 + dir * 2, -23, 5.6, 7, 0, 0, Math.PI * 2);
+      ctx.ellipse(7.5 + dir * 2, -23, 5.6, 7, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#1b0d06';
       ctx.beginPath();
-      ctx.arc(-6 + dir * 3, -22, 2.5, 0, Math.PI * 2);
-      ctx.arc(8 + dir * 3, -22, 2.5, 0, Math.PI * 2);
+      ctx.arc(-6.5 + dir * 3.2, -22, 2.7, 0, Math.PI * 2);
+      ctx.arc(8.5 + dir * 3.2, -22, 2.7, 0, Math.PI * 2);
       ctx.fill();
-
-      // Furrowed angry brow
-      ctx.strokeStyle = '#2b1208';
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(-14, -31);
-      ctx.lineTo(-1, -26);
-      ctx.moveTo(14, -31);
-      ctx.lineTo(1, -26);
-      ctx.stroke();
-
-      // Cute tiny fangs
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
-      ctx.moveTo(-8, -12);
-      ctx.lineTo(-5, -17);
-      ctx.lineTo(-2, -12);
-      ctx.moveTo(2, -12);
-      ctx.lineTo(5, -17);
-      ctx.lineTo(8, -12);
+      ctx.arc(-7.3 + dir * 3.2, -23.5, 1, 0, Math.PI * 2);
+      ctx.arc(7.7 + dir * 3.2, -23.5, 1, 0, Math.PI * 2);
       ctx.fill();
+
+      // Thick Angled Furrowed Eyebrow
+      ctx.strokeStyle = '#25100c';
+      ctx.lineWidth = 4.2;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-15.5, -31.5);
+      ctx.lineTo(-1, -26.5);
+      ctx.moveTo(15.5, -31.5);
+      ctx.lineTo(1, -26.5);
+      ctx.stroke();
+
+      // Angry mouth with two crisp white bottom fangs (matching Image 2!)
+      ctx.strokeStyle = '#25100c';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(-11, -13);
+      ctx.quadraticCurveTo(0, -16, 11, -13);
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(-9, -13);
+      ctx.lineTo(-6, -18.5);
+      ctx.lineTo(-3, -13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(3, -13);
+      ctx.lineTo(6, -18.5);
+      ctx.lineTo(9, -13);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Subtle alert lines when Bruno is close (matching Image 2!)
+      if (e.alive && Math.abs(this.player.x - e.x) < 220) {
+        ctx.strokeStyle = '#ffe44d';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.moveTo(18, -42);
+        ctx.lineTo(24, -50);
+        ctx.moveTo(23, -34);
+        ctx.lineTo(31, -38);
+        ctx.stroke();
+      }
 
       ctx.restore();
     }
