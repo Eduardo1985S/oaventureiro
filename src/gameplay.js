@@ -131,7 +131,7 @@ export class GameplayScene {
       dy: 0,
     }));
 
-    this.sound.startMusic(this.level.theme === 'castle' ? 'castle' : 'meadow');
+    this.sound.startMusic(this.level.theme === 'w7_core' || this.level.theme === 'w3_factory' ? 'castle' : 'meadow');
   }
 
   addTrauma(amount) {
@@ -245,7 +245,7 @@ export class GameplayScene {
         });
       }
       if (p.starTimer === 0) {
-        this.sound.startMusic(this.level.theme === 'castle' ? 'castle' : 'meadow');
+        this.sound.startMusic(this.level.theme === 'w7_core' || this.level.theme === 'w3_factory' ? 'castle' : 'meadow');
       }
     }
 
@@ -626,8 +626,8 @@ export class GameplayScene {
         life: 0.9,
         spreadY: -220,
       });
-      this.spawnPopup(b.x, b.y - 100, '👑 REI DERROTADO! +25', '#ffe44d');
-      this.callbacks.onBossDefeated?.();
+      this.spawnPopup(b.x, b.y - 100, `💎 ${b.name.toUpperCase()} DERROTADO! +25`, '#ffe44d');
+      this.callbacks.onBossDefeated?.(this.levelIndex);
     }
   }
 
@@ -1039,7 +1039,7 @@ export class GameplayScene {
   }
 
   _renderPlatforms(ctx, time) {
-    const isCastle = this.level.theme === 'castle';
+    const isCastle = this.level.theme === 'w7_core' || this.level.theme === 'castle';
     const rockPat = getRockPattern(ctx);
     const castlePat = getCastlePattern(ctx);
 
@@ -1580,10 +1580,10 @@ export class GameplayScene {
     ctx.fill();
     ctx.stroke();
 
-    // Giant Boss Mushroom body
+    // Giant Boss body tinted with world theme color!
     const g = ctx.createLinearGradient(0, -86, 0, -10);
-    g.addColorStop(0, '#c73a3a');
-    g.addColorStop(1, '#6e1423');
+    g.addColorStop(0, b.color || '#c73a3a');
+    g.addColorStop(1, '#3b1026');
     ctx.fillStyle = g;
     ctx.beginPath();
     ctx.moveTo(-46, -16);

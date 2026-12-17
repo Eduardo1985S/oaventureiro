@@ -1,14 +1,14 @@
-// Real image & sprite-atlas asset loader (extracted from user's spritesheet + painted textures)
+// High-Resolution Asset Loader for "Bruno no CodeVerso" (v0.4.0)
 
-const VER = '0.3.0';
+const VER = '0.4.0';
 
 export const ASSETS = {
-  brunoSheet: null,
-  brunoMeta: null,
+  brunoHdSheet: null, // 1024x512 (4x2 grid of 256x256 razor-sharp transparent poses!)
+  brunoMenuHd: null,  // 512x512 HD Key Art Hero Bruno
   brunoPortrait: null,
   itemsSheet: null,
-  bgMeadow: null,
-  worldMapBg: null,
+  bgMeadowSeamless: null, // 100% mathematically horizontally seamless parallax panorama
+  worldMapCodeverso: null, // 7-World CodeVerso Archipelago Overworld Map
   rockTile: null,
   ready: false,
 };
@@ -22,34 +22,31 @@ function loadImage(url) {
   });
 }
 
-async function loadJson(url) {
-  try {
-    const res = await fetch(`${url}?v=${VER}`, { cache: 'no-store' });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  }
-}
-
 export async function preloadAllAssets() {
-  const [brunoSheet, brunoMeta, brunoPortrait, itemsSheet, bgMeadow, worldMapBg, rockTile] =
-    await Promise.all([
-      loadImage('./assets/bruno_sprites.png'),
-      loadJson('./assets/bruno_sprites.json'),
-      loadImage('./assets/bruno_portrait.png'),
-      loadImage('./assets/items_sprites.png'),
-      loadImage('./assets/bg_meadow.jpg'),
-      loadImage('./assets/world_map_bg.jpg'),
-      loadImage('./assets/rock_tile.jpg'),
-    ]);
+  const [
+    brunoHdSheet,
+    brunoMenuHd,
+    brunoPortrait,
+    itemsSheet,
+    bgMeadowSeamless,
+    worldMapCodeverso,
+    rockTile,
+  ] = await Promise.all([
+    loadImage('./assets/bruno_hd_sprites.png'),
+    loadImage('./assets/bruno_menu_hd.png'),
+    loadImage('./assets/bruno_portrait.png'),
+    loadImage('./assets/items_sprites.png'),
+    loadImage('./assets/bg_meadow_seamless.jpg'),
+    loadImage('./assets/world_map_codeverso.jpg'),
+    loadImage('./assets/rock_tile.jpg'),
+  ]);
 
-  ASSETS.brunoSheet = brunoSheet;
-  ASSETS.brunoMeta = brunoMeta;
+  ASSETS.brunoHdSheet = brunoHdSheet;
+  ASSETS.brunoMenuHd = brunoMenuHd;
   ASSETS.brunoPortrait = brunoPortrait;
   ASSETS.itemsSheet = itemsSheet;
-  ASSETS.bgMeadow = bgMeadow;
-  ASSETS.worldMapBg = worldMapBg;
+  ASSETS.bgMeadowSeamless = bgMeadowSeamless;
+  ASSETS.worldMapCodeverso = worldMapCodeverso;
   ASSETS.rockTile = rockTile;
   ASSETS.ready = true;
   return ASSETS;

@@ -1,24 +1,25 @@
-// Real Sprite-Sheet Renderer for "Bruno, o Aventureiro"
-// Draws Bruno's actual extracted transparent animation frames from assets/bruno_sprites.png
-// (idle, walk, run, jump, double_jump, fall, land, attack, air_attack, glide/spin, hurt, victory)
-// plus the real HUD portrait from assets/bruno_portrait.png!
+// High-Definition (256x256 / 512x512) Rayman-style Sprite Renderer for "Bruno no CodeVerso"
+// Combines razor-sharp HD chroma-keyed sprites with lively animated squash, stride bounce,
+// tilt, hover sway, and punch energy arcs so Bruno looks ultra-crisp at EVERY resolution!
 
 import { ASSETS } from './assets.js';
 
-const ANIM_FPS = {
-  idle: 7.5,
-  walk: 11,
-  run: 15,
-  jump: 10,
-  double_jump: 12,
-  fall: 10,
-  land: 14,
-  attack: 18,
-  air_attack: 18,
-  glide: 18,
-  hurt: 9,
-  victory: 9,
-  menu: 8,
+// 4x2 HD sheet layout (256x256 cells):
+// Row 0: [0]=idle, [1]=walk, [2]=run, [3]=jump
+// Row 1: [4]=glide/fall, [5]=punch, [6]=hurt, [7]=victory
+const POSE_CELL = {
+  idle: [0, 0],
+  walk: [1, 0],
+  run: [2, 0],
+  jump: [3, 0],
+  double_jump: [3, 0],
+  fall: [0, 1],
+  glide: [0, 1],
+  land: [0, 0],
+  attack: [1, 1],
+  air_attack: [1, 1],
+  hurt: [2, 1],
+  victory: [3, 1],
 };
 
 export function drawBruno(ctx, x, y, opts = {}) {
@@ -34,30 +35,27 @@ export function drawBruno(ctx, x, y, opts = {}) {
     punchProgress = 0,
   } = opts;
 
-  const sheet = ASSETS.brunoSheet;
-  const meta = ASSETS.brunoMeta;
-
   ctx.save();
   ctx.translate(x, y);
 
   // Soft ground contact shadow
   if (anim === 'idle' || anim === 'walk' || anim === 'run' || anim === 'land' || anim === 'victory') {
-    ctx.fillStyle = 'rgba(22, 10, 32, 0.28)';
+    ctx.fillStyle = 'rgba(20, 10, 32, 0.28)';
     ctx.beginPath();
-    ctx.ellipse(0, 1, 24 * scale, 6 * scale, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, 1, 26 * scale, 6.5 * scale, 0, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // Invincible Star Power rainbow aura
   if (starPower) {
     const hue = (time * 360) % 360;
-    const aura = ctx.createRadialGradient(0, -38 * scale, 8, 0, -38 * scale, 62 * scale);
+    const aura = ctx.createRadialGradient(0, -40 * scale, 8, 0, -40 * scale, 64 * scale);
     aura.addColorStop(0, `hsla(${hue}, 100%, 72%, 0.65)`);
     aura.addColorStop(0.55, `hsla(${(hue + 65) % 360}, 100%, 60%, 0.32)`);
     aura.addColorStop(1, 'rgba(255,255,255,0)');
     ctx.fillStyle = aura;
     ctx.beginPath();
-    ctx.arc(0, -38 * scale, 62 * scale, 0, Math.PI * 2);
+    ctx.arc(0, -40 * scale, 64 * scale, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -65,44 +63,89 @@ export function drawBruno(ctx, x, y, opts = {}) {
     ctx.globalAlpha = 0.48;
   }
 
-  // Map animation name to extracted sheet row
-  let key = anim;
-  let bobY = 0;
-  if (anim === 'menu') {
-    key = 'victory';
-    bobY = Math.sin(time * 3.4) * 7;
+  // Dedicated 512x512 HD Key Art for Main Menu!
+  if (anim === 'menu' && ASSETS.brunoMenuHd) {
+    const floatY = Math.sin(time * 3.1) * 9;
+    const tilt = Math.sin(time * 2.2) * 0.04;
+    const drawW = 138 * scale;
+    ctx.save();
+    ctx.translate(0, floatY);
+    ctx.rotate(tilt);
+    ctx.scale(facing * squashX, squashY);
+    ctx.drawImage(ASSETS.brunoMenuHd, -drawW / 2, -drawW + 14 * scale, drawW, drawW);
+    ctx.restore();
+    ctx.restore();
+    return;
   }
 
-  if (sheet && meta && meta.animations && meta.animations[key]) {
-    const info = meta.animations[key];
-    const cell = meta.cellSize || 96;
-    const total = Math.max(1, info.frames);
-    let frameIdx = 0;
+  const sheet = ASSETS.brunoHdSheet;
+  if (sheet) {
+    // Select crisp HD pose + secondary animated motion so walking/running/gliding feel alive!
+    let poseKey = anim;
+    let bobY = 0;
+    let tilt = 0;
+    let dynScaleX = 1;
+    let dynScaleY = 1;
+    let extraX = 0;
 
-    if (key === 'attack' || key === 'air_attack') {
-      frameIdx = Math.min(total - 1, Math.floor(punchProgress * total));
-    } else if (key === 'jump' || key === 'fall' || key === 'land') {
-      const fps = ANIM_FPS[key] || 10;
-      frameIdx = Math.floor(time * fps) % total;
-    } else {
-      const fps = ANIM_FPS[key] || 10;
-      frameIdx = Math.floor(time * fps) % total;
+    if (anim === 'idle') {
+      const s = Math.sin(time * 4.2);
+      bobY = s * 1.8 * scale;
+      dynScaleY = 1 + s * 0.025;
+      dynScaleX = 1 - s * 0.018;
+    } else if (anim === 'walk') {
+      // Smoothly alternates walk & run-stride poses with rhythmic step hop
+      const step = Math.sin(time * 11);
+      poseKey = step > 0 ? 'walk' : 'idle';
+      bobY = -Math.abs(step) * 5 * scale;
+      tilt = step * 0.06;
+    } else if (anim === 'run') {
+      const step = Math.sin(time * 15);
+      poseKey = step > -0.15 ? 'run' : 'walk';
+      bobY = -Math.abs(step) * 7.5 * scale;
+      tilt = 0.06 + step * 0.06;
+    } else if (anim === 'jump' || anim === 'double_jump') {
+      tilt = 0.05;
+      dynScaleX = 0.96;
+      dynScaleY = 1.05;
+    } else if (anim === 'fall') {
+      tilt = Math.sin(time * 12) * 0.06;
+    } else if (anim === 'glide') {
+      bobY = Math.sin(time * 16) * 3 * scale;
+      tilt = Math.sin(time * 10) * 0.08;
+    } else if (anim === 'land') {
+      dynScaleX = 1.15;
+      dynScaleY = 0.86;
+    } else if (anim === 'attack' || anim === 'air_attack') {
+      const p = Math.max(0, Math.min(1, punchProgress));
+      extraX = Math.sin(p * Math.PI) * 16 * scale;
+      tilt = p < 0.2 ? -0.08 : 0.08 * (1 - p);
+      dynScaleX = 1 + Math.sin(p * Math.PI) * 0.12;
+    } else if (anim === 'hurt') {
+      tilt = -0.14;
+    } else if (anim === 'victory') {
+      const hop = Math.abs(Math.sin(time * 6.8)) * 10 * scale;
+      bobY = -hop;
+      tilt = Math.sin(time * 6.8) * 0.05;
     }
 
-    const drawSize = 96 * scale;
-    ctx.save();
-    ctx.translate(0, bobY);
-    ctx.scale(facing * squashX, squashY);
+    const [col, row] = POSE_CELL[poseKey] || POSE_CELL.idle;
+    const cell = 256;
+    const drawSize = (poseKey === 'attack' ? 104 : 90) * scale;
 
-    // Subtle Star Power rainbow glow filter
+    ctx.save();
+    ctx.translate(extraX * facing, bobY);
+    ctx.scale(facing * squashX * dynScaleX, squashY * dynScaleY);
+    ctx.rotate(tilt);
+
     if (starPower) {
       ctx.filter = `hue-rotate(${Math.round((time * 420) % 360)}deg) saturate(1.45) brightness(1.12)`;
     }
 
     ctx.drawImage(
       sheet,
-      frameIdx * cell,
-      info.row * cell,
+      col * cell,
+      row * cell,
       cell,
       cell,
       -drawSize / 2,
@@ -110,36 +153,27 @@ export function drawBruno(ctx, x, y, opts = {}) {
       drawSize,
       drawSize
     );
-
     ctx.filter = 'none';
-    ctx.restore();
 
-    // Extra golden crescent boost on peak Rayman punch frame
-    if ((key === 'attack' || key === 'air_attack') && punchProgress > 0.25 && punchProgress < 0.78) {
-      ctx.save();
-      ctx.scale(facing, 1);
-      const alpha = Math.sin(((punchProgress - 0.25) / 0.53) * Math.PI);
-      ctx.strokeStyle = `rgba(255, 224, 72, ${alpha * 0.85})`;
-      ctx.lineWidth = 7 * scale;
-      ctx.lineCap = 'round';
+    // Helicopter wind swirl ring during Rayman glide!
+    if (anim === 'glide') {
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 3 * scale;
       ctx.beginPath();
-      ctx.arc(30 * scale, -34 * scale, 22 * scale, -0.75, 0.75);
+      ctx.ellipse(0, -drawSize * 0.86, 32 * scale, 6 * scale, 0, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
     }
 
+    ctx.restore();
     ctx.restore();
     return;
   }
 
-  // Lightweight fallback silhouette only while image is loading on frame 1
+  // Fallback while loading frame 1
   ctx.fillStyle = '#f6ae7c';
-  ctx.strokeStyle = '#25100c';
-  ctx.lineWidth = 3;
   ctx.beginPath();
-  ctx.arc(0, -44 * scale, 18 * scale, 0, Math.PI * 2);
+  ctx.arc(0, -40 * scale, 18 * scale, 0, Math.PI * 2);
   ctx.fill();
-  ctx.stroke();
   ctx.restore();
 }
 

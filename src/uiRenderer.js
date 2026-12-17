@@ -1,6 +1,6 @@
 import { drawBruno, drawBrunoPortrait } from './brunoRenderer.js';
 import { drawParallaxBackdrop, drawFlower } from './scenery.js';
-import { ACHIEVEMENTS } from './state.js';
+import { ACHIEVEMENTS, STORY_SYNOPSIS } from './state.js';
 import { getRockPattern, drawLushGrassCap, drawLeafyBush } from './textures.js';
 import { drawItemSprite } from './assets.js';
 
@@ -178,20 +178,23 @@ export function drawLogo(ctx, cx, cy, time) {
   ctx.fillStyle = textGrad;
   ctx.fillText('BRUNO', 0, 0);
 
-  // Ribbon banner underneath: "O AVENTUREIRO"
-  roundedRect(ctx, -182, 46, 364, 46, 23);
-  const ribGrad = ctx.createLinearGradient(0, 46, 0, 92);
-  ribGrad.addColorStop(0, '#fff7df');
-  ribGrad.addColorStop(1, '#f2d9b0');
+  // Ribbon banner underneath: "NO CODEVERSO" (matching Roteiro!)
+  roundedRect(ctx, -210, 46, 420, 48, 24);
+  const ribGrad = ctx.createLinearGradient(0, 46, 0, 94);
+  ribGrad.addColorStop(0, '#4be6ff');
+  ribGrad.addColorStop(1, '#1a8cff');
   ctx.fillStyle = ribGrad;
-  ctx.strokeStyle = '#381952';
+  ctx.strokeStyle = '#260e47';
   ctx.lineWidth = 5;
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = '#381952';
+  ctx.strokeStyle = '#1b0a36';
+  ctx.lineWidth = 4.5;
   ctx.font = '900 26px "Trebuchet MS", sans-serif';
-  ctx.fillText('★  O AVENTUREIRO  ★', 0, 70);
+  ctx.strokeText('★  NO CODEVERSO  ★', 0, 71);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('★  NO CODEVERSO  ★', 0, 71);
 
   ctx.restore();
 }
@@ -241,11 +244,11 @@ export function renderMainMenu(ctx, width, height, time, uiState) {
   ctx.font = '800 13px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('v0.3.0', 64, height - 28);
+  ctx.fillText('v0.4.0', 64, height - 28);
   ctx.restore();
 
-  // Heroic animated REAL Bruno sprite jumping cheerfully on left!
-  drawBruno(ctx, 236, 488, {
+  // Razor-sharp 512x512 HD Key Art Hero Bruno leaping cheerfully on left!
+  drawBruno(ctx, 236, 495, {
     facing: 1,
     anim: 'menu',
     time,
@@ -255,14 +258,14 @@ export function renderMainMenu(ctx, width, height, time, uiState) {
   // Logo on upper-right
   drawLogo(ctx, 835, 165, time);
 
-  // Menu buttons (Iniciar, Mapa de Mundos / Opções, Conquistas, Créditos)
+  // Menu buttons
   const btnW = 340;
   const bx = 665;
   const buttons = [
     { id: 'start', label: '▶   Iniciar Aventura', style: 'gold', x: bx, y: 295, w: btnW, h: 74 },
     { id: 'options', label: '⚙   Opções', style: 'purple', x: bx + 18, y: 388, w: btnW - 36, h: 58 },
     { id: 'achievements', label: '🏆   Conquistas', style: 'purple', x: bx + 18, y: 460, w: btnW - 36, h: 58 },
-    { id: 'credits', label: '📜   Controles e Créditos', style: 'purple', x: bx + 18, y: 532, w: btnW - 36, h: 58 },
+    { id: 'credits', label: '📖   Roteiro e Controles', style: 'purple', x: bx + 18, y: 532, w: btnW - 36, h: 58 },
   ];
 
   buttons.forEach((b, idx) => {
@@ -461,42 +464,57 @@ export function renderAchievementsModal(ctx, width, height, state, uiState) {
   return [closeBtn];
 }
 
-// --- CREDITS / CONTROLS MODAL ---
+// --- ROTEIRO / STORY & CONTROLS MODAL ---
 export function renderCreditsModal(ctx, width, height, uiState) {
-  const box = drawModalShell(ctx, width, height, 700, 440, '📜 Controles e Créditos');
+  const box = drawModalShell(ctx, width, height, 760, 485, '📖 Roteiro e Controles');
   ctx.save();
+
+  // Sinopse box
+  roundedRect(ctx, box.x + 36, box.y + 44, box.w - 72, 102, 14);
+  ctx.fillStyle = '#f2e6ff';
+  ctx.strokeStyle = '#7d4fd4';
+  ctx.lineWidth = 2.5;
+  ctx.fill();
+  ctx.stroke();
+
   ctx.fillStyle = '#381952';
-  ctx.font = '900 20px "Trebuchet MS", sans-serif';
+  ctx.font = '700 15px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'left';
+  const words = STORY_SYNOPSIS.split(' ');
+  let line = '';
+  let sy = box.y + 68;
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (ctx.measureText(test).width > box.w - 106) {
+      ctx.fillText(line, box.x + 54, sy);
+      line = w;
+      sy += 21;
+    } else {
+      line = test;
+    }
+  }
+  if (line) ctx.fillText(line, box.x + 54, sy);
+
   const lines = [
     ['🎮  Mover Bruno:', 'Setas (← →) ou A / D'],
     ['⬆  Pular (altura variável):', 'Espaço, W ou Seta ↑'],
     ['🌀  Planador Rayman:', 'Segure Pulo no ar durante a queda'],
     ['👊  Soco Flutuante Rayman:', 'Z, X, J, Shift ou Clique do Mouse'],
+    ['🗺  Mapa-Múndi (7 Mundos):', '← → ou Clique na ilha para ver Bruno caminhar até lá'],
     ['⏸  Pausar:', 'P ou Esc'],
-    ['🗺  Mapa de Mundos:', 'Estilo Super Mario Bros. U com 4 fases'],
   ];
   lines.forEach(([k, v], i) => {
-    const y = box.y + 72 + i * 44;
+    const y = box.y + 180 + i * 36;
     ctx.fillStyle = '#4e2499';
-    ctx.font = '900 18px "Trebuchet MS", sans-serif';
+    ctx.font = '900 16px "Trebuchet MS", sans-serif';
     ctx.fillText(k, box.x + 48, y);
     ctx.fillStyle = '#3d2c1e';
-    ctx.font = '700 18px "Trebuchet MS", sans-serif';
-    ctx.fillText(v, box.x + 315, y);
+    ctx.font = '700 16px "Trebuchet MS", sans-serif';
+    ctx.fillText(v, box.x + 305, y);
   });
-
-  ctx.fillStyle = '#735a8c';
-  ctx.font = '700 14px "Trebuchet MS", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(
-    'Bruno, o Aventureiro — Protótipo Jogável inspirado em Rayman & New Super Mario Bros. U',
-    box.x + box.w / 2,
-    box.y + 345
-  );
   ctx.restore();
 
-  const closeBtn = { id: 'close', x: box.x + box.w / 2 - 110, y: box.y + box.h - 72, w: 220, h: 52 };
+  const closeBtn = { id: 'close', x: box.x + box.w / 2 - 110, y: box.y + box.h - 70, w: 220, h: 52 };
   drawGlossyButton(ctx, closeBtn, '✓  Voltar', 'green', uiState.focusIndex === 0, uiState.hoveredId === 'close');
   return [closeBtn];
 }
@@ -620,24 +638,24 @@ export function renderGameplayHUD(ctx, width, game, state, time) {
     ctx.fillText('★ ESTRELA DE PODER ★', width / 2, by + 11);
   }
 
-  // Boss HP Bar in 1-★ Castle
-  if (game.boss && game.boss.alive) {
-    const bw = 420;
+  // Boss HP Bar appears cleanly as Bruno approaches the Boss Arena
+  if (game.boss && game.boss.alive && game.player.x > game.boss.minX - 520) {
+    const bw = 440;
     const bx = width / 2 - bw / 2;
     const by = heightSafeBossY();
     roundedRect(ctx, bx, by, bw, 30, 15);
     ctx.fillStyle = 'rgba(28, 12, 52, 0.88)';
-    ctx.strokeStyle = '#ff6b6b';
+    ctx.strokeStyle = game.boss.color || '#ff6b6b';
     ctx.lineWidth = 3;
     ctx.fill();
     ctx.stroke();
     const ratio = Math.max(0, game.boss.hp / game.boss.maxHp);
     roundedRect(ctx, bx + 5, by + 5, (bw - 10) * ratio, 20, 10);
-    ctx.fillStyle = '#ff4757';
+    ctx.fillStyle = game.boss.color || '#ff4757';
     ctx.fill();
     ctx.fillStyle = '#ffffff';
     ctx.font = '900 14px "Trebuchet MS", sans-serif';
-    ctx.fillText(`👑 REI COGUMELO (${game.boss.hp}/${game.boss.maxHp})`, width / 2, by + 16);
+    ctx.fillText(`👑 ${game.boss.name.toUpperCase()} (${game.boss.hp}/${game.boss.maxHp})`, width / 2, by + 16);
   }
 
   ctx.restore();

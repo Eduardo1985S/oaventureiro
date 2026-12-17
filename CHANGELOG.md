@@ -19,6 +19,26 @@ git reset --hard v0.1.0
 
 ---
 
+## [v0.4.0] - 2026-12-17
+### Bruno no CodeVerso — Sprites em Alta Definição (HD), Fundo Seamless e Mapa-Múndi de 7 Mundos
+- **Bruno em Alta Definição (HD sem perda de qualidade):**
+  - Nova spritesheet HD (`assets/bruno_hd_sprites.png` — **256×256 px por pose**, 7× mais nítida que os recortes de 36px da v0.3.0) recortada por chroma-key verde puro sem bordas ou halos.
+  - Arte principal HD de 512×512 (`assets/bruno_menu_hd.png`) para o Menu Principal.
+- **Fundo 100% Seamless (`assets/bg_meadow_seamless.jpg`):**
+  - Panorama pintado especialmente para repetição horizontal contínua + emenda matemática por cosseno — rolagem infinita sem linha de corte e sem espelhamento.
+- **Caminhada Visível no Mapa-Múndi (Bug corrigido!):**
+  - Corrigido o bug do nó `0` (`travelTo === null`) e o teleporte pós-vitória: agora Bruno permanece **100% visível caminhando passo a passo** pelas rotas pontilhadas entre as ilhas com poeira, brilho dourado e passos audíveis (tanto ao clicar/mover com as setas quanto ao desbloquear o próximo mundo!).
+- **Roteiro Completo — Bruno no CodeVerso (7 Mundos Jogáveis):**
+  - Novo **Mapa-Múndi ilustrado de 7 ilhas** (`assets/world_map_codeverso.jpg`) com rastreador dos **7 Fragmentos do Portal**:
+    1. **Mundo 1 — Bosque do Protótipo** (Chefe: *Mascote Beta*)
+    2. **Mundo 2 — Vale dos Sprites** (Chefe: *Pintor Pixel*)
+    3. **Mundo 3 — Fábrica do Código** (Chefe: *Compilador 3000*)
+    4. **Mundo 4 — Deserto dos Bugs** (Chefe: *Rei Bugado*)
+    5. **Mundo 5 — Baía dos Dados** (Chefe: *Kraken Buffer*)
+    6. **Mundo 6 — Nuvens da Rede** (Chefe: *Falcão Firewall*)
+    7. **Mundo 7 — Núcleo do Sistema** (Chefe Final: *Corrompida*)
+  - Modal **📖 Roteiro e Controles** com a sinopse completa do CodeVerso e logo **BRUNO NO CODEVERSO**.
+
 ## [v0.3.0] - 2026-12-17
 ### Sprites Reais Extraídas + Cenários e Texturas Pintadas à Mão
 - **Sprites reais do Bruno extraídas da nova spritesheet (`assets/bruno_sprites.png` + `assets/bruno_sprites.json`):**

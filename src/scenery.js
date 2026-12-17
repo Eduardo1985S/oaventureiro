@@ -1,6 +1,6 @@
-// Shared lush Rayman / Super Mario Bros. U cartoon backdrop renderer
-// Uses our hand-painted 16:9 scenic illustration (assets/bg_meadow.jpg) with seamless
-// mirror-tile parallax scrolling + theme tinting + drifting animated clouds!
+// Shared lush Rayman / Super Mario Bros. U seamless parallax backdrop renderer
+// Uses our 100% horizontally seamless painted panorama (assets/bg_meadow_seamless.jpg)
+// with rich atmospheric grading tailored to all 7 Worlds of "Bruno no CodeVerso"!
 
 import { ASSETS } from './assets.js';
 
@@ -222,53 +222,98 @@ export function drawFlower(ctx, x, y, time, color = '#ffffff') {
   ctx.restore();
 }
 
-export function drawParallaxBackdrop(ctx, width, height, camX, time, theme = 'meadow') {
-  const painted = ASSETS.bgMeadow;
+export function drawParallaxBackdrop(ctx, width, height, camX, time, theme = 'w1_prototype') {
+  const painted = ASSETS.bgMeadowSeamless;
   if (painted) {
-    // Seamless alternating mirror-tiled horizontal parallax scrolling!
+    // True 100% mathematically seamless horizontal scroll (ZERO mirroring, ZERO seam!)
     const tileW = width;
-    const scrollX = (camX * 0.22) % (tileW * 2);
-    const baseOffset = -((scrollX + tileW * 2) % (tileW * 2));
+    const rawScroll = (camX * 0.22) % tileW;
+    const offset = -((rawScroll + tileW) % tileW);
 
     ctx.save();
-    for (let k = -1; k <= 2; k++) {
-      const dx = baseOffset + k * tileW;
-      if (dx + tileW < 0 || dx > width) continue;
-      const flipped = ((k % 2) + 2) % 2 === 1;
-      ctx.save();
-      if (flipped) {
-        ctx.translate(dx + tileW, 0);
-        ctx.scale(-1, 1);
-        ctx.drawImage(painted, 0, 0, tileW + 2, height);
-      } else {
-        ctx.drawImage(painted, dx, 0, tileW + 2, height);
-      }
-      ctx.restore();
+    for (let dx = offset; dx < width; dx += tileW) {
+      ctx.drawImage(painted, Math.floor(dx), 0, tileW + 1, height);
     }
 
-    // Subtle atmospheric theme color grading
-    if (theme === 'castle') {
-      ctx.fillStyle = 'rgba(26, 10, 52, 0.64)';
+    // Distinct CodeVerso atmospheric tinting & ambient VFX for all 7 Worlds!
+    if (theme === 'w2_sprites') {
+      // Vale dos Sprites: vibrant pink-magenta blossom sunlight
+      const g = ctx.createLinearGradient(0, 0, 0, height);
+      g.addColorStop(0, 'rgba(255, 110, 210, 0.22)');
+      g.addColorStop(1, 'rgba(120, 60, 220, 0.12)');
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, width, height);
-    } else if (theme === 'skybridge') {
-      const warm = ctx.createLinearGradient(0, 0, 0, height);
-      warm.addColorStop(0, 'rgba(255, 196, 86, 0.16)');
-      warm.addColorStop(1, 'rgba(255, 130, 60, 0.12)');
-      ctx.fillStyle = warm;
+    } else if (theme === 'w3_factory') {
+      // Fábrica do Código: warm steampunk amber/copper dusk + glowing code bars
+      const g = ctx.createLinearGradient(0, 0, 0, height);
+      g.addColorStop(0, 'rgba(85, 34, 18, 0.42)');
+      g.addColorStop(1, 'rgba(245, 130, 32, 0.28)');
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, width, height);
-    } else if (theme === 'waterfall') {
-      ctx.fillStyle = 'rgba(40, 210, 255, 0.1)';
+    } else if (theme === 'w4_desert') {
+      // Deserto dos Bugs: golden sunset sands + subtle cyan glitch shimmer
+      const g = ctx.createLinearGradient(0, 0, 0, height);
+      g.addColorStop(0, 'rgba(255, 185, 55, 0.34)');
+      g.addColorStop(1, 'rgba(235, 115, 20, 0.3)');
+      ctx.fillStyle = g;
       ctx.fillRect(0, 0, width, height);
+    } else if (theme === 'w5_bay') {
+      // Baía dos Dados: deep radiant turquoise lagoon + rising data bubbles
+      const g = ctx.createLinearGradient(0, 0, 0, height);
+      g.addColorStop(0, 'rgba(0, 145, 235, 0.32)');
+      g.addColorStop(1, 'rgba(0, 215, 225, 0.24)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = 'rgba(210, 252, 255, 0.5)';
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 14; i++) {
+        const bx = ((i * 105 - camX * 0.3) % width + width) % width;
+        const by = height - ((time * (36 + (i % 4) * 10) + i * 73) % height);
+        ctx.beginPath();
+        ctx.arc(bx, by, 4 + (i % 4) * 2, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (theme === 'w6_clouds') {
+      // Nuvens da Rede: high radiant sky-blue & golden sunlit clouds
+      const g = ctx.createLinearGradient(0, 0, 0, height);
+      g.addColorStop(0, 'rgba(140, 220, 255, 0.22)');
+      g.addColorStop(1, 'rgba(255, 245, 205, 0.22)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+    } else if (theme === 'w7_core' || theme === 'castle') {
+      // Núcleo do Sistema: dramatic neon-violet digital citadel + cyber grid lines!
+      const g = ctx.createLinearGradient(0, 0, 0, height);
+      g.addColorStop(0, 'rgba(26, 8, 56, 0.72)');
+      g.addColorStop(1, 'rgba(115, 24, 155, 0.52)');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.strokeStyle = 'rgba(195, 110, 255, 0.16)';
+      ctx.lineWidth = 1.5;
+      const gridStep = 64;
+      const gxOff = -((camX * 0.35) % gridStep);
+      for (let gx = gxOff; gx < width; gx += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, height);
+        ctx.stroke();
+      }
+      for (let gy = 0; gy < height; gy += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(width, gy);
+        ctx.stroke();
+      }
     }
 
     // Sparkling water lagoon rim along bottom of chasm
-    if (theme !== 'castle') {
-      const waterY = height - 68;
+    if (theme !== 'w7_core' && theme !== 'castle') {
+      const waterY = height - 66;
       const wGrad = ctx.createLinearGradient(0, waterY, 0, height);
-      wGrad.addColorStop(0, 'rgba(58, 206, 255, 0.55)');
-      wGrad.addColorStop(1, 'rgba(20, 118, 214, 0.85)');
+      wGrad.addColorStop(0, 'rgba(58, 206, 255, 0.45)');
+      wGrad.addColorStop(1, 'rgba(20, 118, 214, 0.82)');
       ctx.fillStyle = wGrad;
-      ctx.fillRect(0, waterY, width, 72);
+      ctx.fillRect(0, waterY, width, 70);
       ctx.fillStyle = 'rgba(255,255,255,0.42)';
       for (let i = 0; i < 12; i++) {
         const rx =

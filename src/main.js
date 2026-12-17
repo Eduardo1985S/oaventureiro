@@ -59,7 +59,7 @@ function setBaseScreen(name) {
   screenStack.push(name);
   uiState.focusIndex = 0;
   uiState.hoveredId = null;
-  fadeAlpha = 0.85;
+  fadeAlpha = 0.35; // snappy, subtle transition so Bruno is never hidden!
   syncTouchControlsVisibility();
   announceScreen(name);
 }
@@ -140,8 +140,10 @@ function startLevel(levelIndex) {
         pushModal('powerup');
       }
     },
-    onBossDefeated: () => {
-      showAchievementToast(unlockAchievement(state, 'castle_hero'));
+    onBossDefeated: (lvlIdx) => {
+      if (lvlIdx === WORLD_NODES.length - 1) {
+        showAchievementToast(unlockAchievement(state, 'castle_hero'));
+      }
     },
     onGameOver: () => {
       sound.stopMusic();
@@ -151,6 +153,7 @@ function startLevel(levelIndex) {
       victoryResult = res;
       const st = state.levelStats[res.levelIndex];
       st.cleared = true;
+      st.fragmentCollected = true;
       st.stars = Math.max(st.stars || 0, res.stars);
       st.bestCoins = Math.max(st.bestCoins || 0, res.coins);
       st.bestTime = st.bestTime == null ? res.time : Math.min(st.bestTime, res.time);
@@ -173,9 +176,9 @@ function startLevel(levelIndex) {
   setBaseScreen('gameplay');
 }
 
-function goToWorldMap(celebrate = false) {
+function goToWorldMap(celebrate = false, walkFromNode = null) {
   gameScene = null;
-  worldMap.syncToCurrentNode();
+  worldMap.syncToCurrentNode(walkFromNode);
   setBaseScreen('map');
   sound.startMusic('map');
   if (celebrate) worldMap.celebrateUnlock();
@@ -316,7 +319,8 @@ function activateButton(id) {
     if (id === 'next' && victoryResult && victoryResult.hasNextLevel) {
       startLevel(victoryResult.levelIndex + 1);
     } else if (id === 'map') {
-      goToWorldMap(true);
+      // Visibly walk Bruno from the cleared world to the newly unlocked next world!
+      goToWorldMap(true, victoryResult ? victoryResult.levelIndex : null);
     } else if (id === 'menu') {
       goToMainMenu();
     }
@@ -513,7 +517,7 @@ function frame(now) {
   globalTime += realDt;
 
   if (fadeAlpha > 0) {
-    fadeAlpha = Math.max(0, fadeAlpha - realDt * 2.6);
+    fadeAlpha = Math.max(0, fadeAlpha - realDt * 3.8);
   }
   if (toast) {
     toast.timer -= realDt;
