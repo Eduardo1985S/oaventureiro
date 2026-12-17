@@ -15,6 +15,7 @@ import {
   drawLushTree,
   drawLeafyBush,
 } from './textures.js';
+import { drawItemSprite } from './assets.js';
 
 const TICK_DT = 1 / 60;
 const RISE_GRAVITY = 2815;
@@ -79,6 +80,7 @@ export class GameplayScene {
       punchTimer: 0,
       punchCooldown: 0,
       punchHitSet: new Set(),
+      landTimer: 0,
       squashX: 1,
       squashY: 1,
       animTime: 0,
@@ -228,6 +230,7 @@ export class GameplayScene {
     if (p.invulnTimer > 0) p.invulnTimer = Math.max(0, p.invulnTimer - dt);
     if (p.punchCooldown > 0) p.punchCooldown = Math.max(0, p.punchCooldown - dt);
     if (p.punchTimer > 0) p.punchTimer = Math.max(0, p.punchTimer - dt);
+    if (p.landTimer > 0) p.landTimer = Math.max(0, p.landTimer - dt);
 
     if (p.starTimer > 0) {
       p.starTimer = Math.max(0, p.starTimer - dt);
@@ -462,8 +465,9 @@ export class GameplayScene {
         p.onGround = true;
         if (s.kind === 'moving') p.ridingPlatform = s.ref;
         if (!wasOnGround && impactSpeed > 320) {
-          p.squashX = 1.26;
-          p.squashY = 0.76;
+          p.squashX = 1.24;
+          p.squashY = 0.78;
+          p.landTimer = 0.2;
           this.sound.playLand();
           this.spawnParticles(p.x, p.y, 6, {
             color: '#fff6db',
@@ -971,14 +975,14 @@ export class GameplayScene {
     this._renderEnemies(ctx, time);
     this._renderBoss(ctx, time);
 
-    // 9. Bruno, o Aventureiro!
+    // 9. Bruno, o Aventureiro (REAL extracted sprite animations!)
     const p = this.player;
     let anim = 'idle';
     let punchProgress = 0;
     if (this.goalReached) {
       anim = 'victory';
     } else if (p.punchTimer > 0) {
-      anim = 'attack';
+      anim = p.onGround ? 'attack' : 'air_attack';
       punchProgress = 1 - p.punchTimer / 0.28;
     } else if (p.invulnTimer > 1.25) {
       anim = 'hurt';
@@ -986,6 +990,8 @@ export class GameplayScene {
       anim = 'glide';
     } else if (!p.onGround) {
       anim = p.vy < 0 ? 'jump' : 'fall';
+    } else if (p.landTimer > 0 && Math.abs(p.vx) < 90) {
+      anim = 'land';
     } else if (Math.abs(p.vx) > 280) {
       anim = 'run';
     } else if (Math.abs(p.vx) > 25) {
@@ -996,7 +1002,7 @@ export class GameplayScene {
       facing: p.facing,
       anim,
       time: p.animTime,
-      scale: 0.96,
+      scale: 0.98,
       squashX: p.squashX,
       squashY: p.squashY,
       starPower: p.starTimer > 0,
@@ -1307,22 +1313,23 @@ export class GameplayScene {
   }
 
   _renderCollectibles(ctx, time) {
-    // Golden Coins
+    // Golden Coins (real extracted coin sprite!)
     for (const c of this.level.coins) {
       if (c.collected) continue;
       const bob = Math.sin(time * 5 + c.x * 0.03) * 4;
-      const spin = 0.72 + Math.abs(Math.cos(time * 4 + c.x * 0.02)) * 0.28;
+      const spin = 0.76 + Math.abs(Math.cos(time * 4 + c.x * 0.02)) * 0.24;
       ctx.save();
       ctx.translate(c.x, c.y + bob);
       ctx.scale(spin, 1);
-      ctx.fillStyle = '#ffd93d';
-      ctx.strokeStyle = '#5c3100';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(0, 0, 15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      drawStarShape(ctx, 0, 0, 8, 4, '#fff7b0', '#965d00', 1.2);
+      if (!drawItemSprite(ctx, 'coin', 0, 0, 34)) {
+        ctx.fillStyle = '#ffd93d';
+        ctx.strokeStyle = '#5c3100';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, 15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
       ctx.restore();
     }
 
@@ -1332,13 +1339,12 @@ export class GameplayScene {
       const bob = Math.sin(time * 4 + sc.index) * 6;
       ctx.save();
       ctx.translate(sc.x, sc.y + bob);
-      // Glow
-      const g = ctx.createRadialGradient(0, 0, 5, 0, 0, 34);
-      g.addColorStop(0, 'rgba(255, 240, 120, 0.75)');
+      const g = ctx.createRadialGradient(0, 0, 5, 0, 0, 36);
+      g.addColorStop(0, 'rgba(255, 240, 120, 0.8)');
       g.addColorStop(1, 'rgba(255, 210, 40, 0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.arc(0, 0, 36, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#ffca1a';
@@ -1352,29 +1358,22 @@ export class GameplayScene {
       ctx.restore();
     }
 
-    // Spawned Crate Pickups (Estrela de Poder & Heart)
+    // Spawned Crate Pickups (real extracted Power Star & Heart sprites!)
     for (const it of this.pickups) {
       ctx.save();
       ctx.translate(it.x, it.y);
       if (it.type === 'star') {
-        ctx.rotate(Math.sin(time * 6) * 0.16);
-        drawStarShape(ctx, 0, 0, 24, 11, '#ffe44d', '#4e2304', 3.2);
-        ctx.fillStyle = '#381704';
-        ctx.beginPath();
-        ctx.ellipse(-4, -1, 2, 4, 0, 0, Math.PI * 2);
-        ctx.ellipse(4, -1, 2, 4, 0, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.rotate(Math.sin(time * 6) * 0.14);
+        if (!drawItemSprite(ctx, 'star', 0, 0, 48)) {
+          drawStarShape(ctx, 0, 0, 24, 11, '#ffe44d', '#4e2304', 3.2);
+        }
       } else {
-        ctx.fillStyle = '#ff4d6d';
-        ctx.strokeStyle = '#381706';
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(-6, -4, 9, 0, Math.PI * 2);
-        ctx.arc(6, -4, 9, 0, Math.PI * 2);
-        ctx.lineTo(0, 14);
-        ctx.closePath();
-        ctx.fill();
-        ctx.stroke();
+        if (!drawItemSprite(ctx, 'heart', 0, 0, 38)) {
+          ctx.fillStyle = '#ff4d6d';
+          ctx.beginPath();
+          ctx.arc(0, 0, 14, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }

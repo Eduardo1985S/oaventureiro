@@ -6,6 +6,7 @@ import {
   WORLD_NODES,
 } from './state.js';
 import { sound } from './audio.js';
+import { preloadAllAssets } from './assets.js';
 import { WorldMapController } from './worldMap.js';
 import { GameplayScene } from './gameplay.js';
 import {
@@ -633,6 +634,7 @@ Object.defineProperty(window, '__BRUNO_TELEMETRY__', {
 });
 
 // Start!
+preloadAllAssets();
 sound.startMusic('menu');
 syncTouchControlsVisibility();
 announceScreen('menu');

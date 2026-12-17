@@ -1,4 +1,8 @@
 // Shared lush Rayman / Super Mario Bros. U cartoon backdrop renderer
+// Uses our hand-painted 16:9 scenic illustration (assets/bg_meadow.jpg) with seamless
+// mirror-tile parallax scrolling + theme tinting + drifting animated clouds!
+
+import { ASSETS } from './assets.js';
 
 export function drawCloud(ctx, x, y, scale = 1, alpha = 0.94) {
   ctx.save();
@@ -219,7 +223,66 @@ export function drawFlower(ctx, x, y, time, color = '#ffffff') {
 }
 
 export function drawParallaxBackdrop(ctx, width, height, camX, time, theme = 'meadow') {
-  // Sky gradient by theme
+  const painted = ASSETS.bgMeadow;
+  if (painted) {
+    // Seamless alternating mirror-tiled horizontal parallax scrolling!
+    const tileW = width;
+    const scrollX = (camX * 0.22) % (tileW * 2);
+    const baseOffset = -((scrollX + tileW * 2) % (tileW * 2));
+
+    ctx.save();
+    for (let k = -1; k <= 2; k++) {
+      const dx = baseOffset + k * tileW;
+      if (dx + tileW < 0 || dx > width) continue;
+      const flipped = ((k % 2) + 2) % 2 === 1;
+      ctx.save();
+      if (flipped) {
+        ctx.translate(dx + tileW, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(painted, 0, 0, tileW + 2, height);
+      } else {
+        ctx.drawImage(painted, dx, 0, tileW + 2, height);
+      }
+      ctx.restore();
+    }
+
+    // Subtle atmospheric theme color grading
+    if (theme === 'castle') {
+      ctx.fillStyle = 'rgba(26, 10, 52, 0.64)';
+      ctx.fillRect(0, 0, width, height);
+    } else if (theme === 'skybridge') {
+      const warm = ctx.createLinearGradient(0, 0, 0, height);
+      warm.addColorStop(0, 'rgba(255, 196, 86, 0.16)');
+      warm.addColorStop(1, 'rgba(255, 130, 60, 0.12)');
+      ctx.fillStyle = warm;
+      ctx.fillRect(0, 0, width, height);
+    } else if (theme === 'waterfall') {
+      ctx.fillStyle = 'rgba(40, 210, 255, 0.1)';
+      ctx.fillRect(0, 0, width, height);
+    }
+
+    // Sparkling water lagoon rim along bottom of chasm
+    if (theme !== 'castle') {
+      const waterY = height - 68;
+      const wGrad = ctx.createLinearGradient(0, waterY, 0, height);
+      wGrad.addColorStop(0, 'rgba(58, 206, 255, 0.55)');
+      wGrad.addColorStop(1, 'rgba(20, 118, 214, 0.85)');
+      ctx.fillStyle = wGrad;
+      ctx.fillRect(0, waterY, width, 72);
+      ctx.fillStyle = 'rgba(255,255,255,0.42)';
+      for (let i = 0; i < 12; i++) {
+        const rx =
+          (((i * 125 - camX * 0.48 + Math.sin(time * 2.2 + i) * 16) % (width + 80)) + (width + 80)) %
+            (width + 80) -
+          40;
+        ctx.fillRect(rx, waterY + 14 + (i % 3) * 14, 44, 3.5);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Fallback procedural sky if image still loading
   const sky = ctx.createLinearGradient(0, 0, 0, height);
   if (theme === 'castle') {
     sky.addColorStop(0, '#20133a');

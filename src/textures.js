@@ -1,9 +1,12 @@
-// Pre-rendered procedural cartoon texture atlas (generated once on offscreen canvases)
-// Matches the chunky faceted rock cliffs, layered grass tufts, wood-grained star crates,
-// mossy stone bricks, and lush Rayman / Super Mario Bros. U painterly look of the concept art!
+// Pre-rendered procedural & painted cartoon texture atlas
+// Combines our hand-painted faceted cliff rock texture (assets/rock_tile.jpg) with crisp
+// offscreen-cached sprites for star crates, castle bricks, layered grass caps, trees & bushes!
+
+import { ASSETS } from './assets.js';
 
 const cache = {
   rockPattern: null,
+  rockFromImage: false,
   castlePattern: null,
   islandGrassPattern: null,
   waterPattern: null,
@@ -29,8 +32,18 @@ function mulberry32(seed) {
   };
 }
 
-// 1. Chunky Faceted Cartoon Cliff Rock Pattern (Faithful to Image 2 Gameplay cliffs!)
+// 1. Hand-Painted Chunky Faceted Cartoon Cliff Rock Pattern (uses assets/rock_tile.jpg!)
 export function getRockPattern(ctx) {
+  if (ASSETS.rockTile && !cache.rockFromImage) {
+    // Downscale painted 1024x1024 rock tile to 256x256 seamless-blended pattern for crisp 48px game scale
+    const S = 256;
+    const c = makeOffscreen(S, S);
+    const g = c.getContext('2d');
+    g.drawImage(ASSETS.rockTile, 0, 0, S, S);
+    cache.rockPattern = ctx.createPattern(c, 'repeat');
+    cache.rockFromImage = true;
+    return cache.rockPattern;
+  }
   if (cache.rockPattern) return cache.rockPattern;
   const W = 192;
   const H = 192;

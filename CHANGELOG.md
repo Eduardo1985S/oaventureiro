@@ -19,6 +19,17 @@ git reset --hard v0.1.0
 
 ---
 
+## [v0.3.0] - 2026-12-17
+### Sprites Reais Extraídas + Cenários e Texturas Pintadas à Mão
+- **Sprites reais do Bruno extraídas da nova spritesheet (`assets/bruno_sprites.png` + `assets/bruno_sprites.json`):**
+  - 12 animações completas recortadas com transparência real (sem fundo roxo e sem halos): `idle` (7), `walk` (7), `run` (7), `jump` (5), `double_jump` (3), `fall` (5), `land` (5), `attack` (5), `air_attack` (5), `glide/giro` (7), `hurt` (3) e `victory` (7).
+  - **Retrato real do Bruno no HUD (`assets/bruno_portrait.png`)** e **8 itens reais (`assets/items_sprites.png`)**: moeda, estrela de poder, cogumelos, coração, gema, poção e saco de tesouro.
+- **Ilustrações e Texturas Pintadas em Alta Resolução:**
+  - **Cenário de fundo pintado (`assets/bg_meadow.jpg`)** com paralaxe contínua espelhada, cachoeiras, ruínas e castelo ao horizonte.
+  - **Mapa de Mundos ilustrado estilo New Super Mario Bros. U (`assets/world_map_bg.jpg`)** com ilha em 3/4, rio com nascente na montanha, cachoeira, arco de ruínas e castelo no planalto, alinhado às rotas interativas e ao sprite real do Bruno caminhando.
+  - **Textura de rocha poligonal pintada (`assets/rock_tile.jpg`)** aplicada nos penhascos e ilhas flutuantes do jogo.
+- **Cache-busting `?v=0.3.0`** no carregamento de scripts e assets + selo `v0.3.0` no menu.
+
 ## [v0.2.0] - 2026-12-17
 ### Sprites Mais Fiéis + Texturas Cartunescas Aprimoradas
 - **Novo Atlas de Texturas (`src/textures.js`)** pré-renderizado em canvas offscreen (zero perda de FPS):

@@ -1,0 +1,17 @@
+{
+  "cellSize": 96,
+  "animations": {
+    "idle": { "row": 0, "frames": 7 },
+    "walk": { "row": 1, "frames": 7 },
+    "run": { "row": 2, "frames": 7 },
+    "jump": { "row": 3, "frames": 5 },
+    "double_jump": { "row": 4, "frames": 3 },
+    "fall": { "row": 5, "frames": 5 },
+    "land": { "row": 6, "frames": 5 },
+    "attack": { "row": 7, "frames": 5 },
+    "air_attack": { "row": 8, "frames": 5 },
+    "glide": { "row": 9, "frames": 7 },
+    "hurt": { "row": 10, "frames": 3 },
+    "victory": { "row": 11, "frames": 7 }
+  }
+}

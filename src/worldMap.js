@@ -2,12 +2,13 @@ import { drawBruno, drawBrunoPortrait } from './brunoRenderer.js';
 import { drawCloud, drawDistantCastle, drawRuinsArch, drawWaterfall, drawFlower } from './scenery.js';
 import { WORLD_NODES, isNodeUnlocked, getTotalStars } from './state.js';
 import { getRockPattern, getIslandGrassPattern } from './textures.js';
+import { ASSETS, drawItemSprite } from './assets.js';
 
-// Curved control points between consecutive map nodes (Wii U organic island roads)
+// Curved control points between consecutive map nodes (aligned with painted world_map_bg.jpg!)
 const PATH_CONTROLS = [
-  { cx: 320, cy: 365 }, // 1-1 -> 1-2
-  { cx: 635, cy: 335 }, // 1-2 -> 1-3
-  { cx: 930, cy: 375 }, // 1-3 -> 1-★
+  { cx: 365, cy: 382 }, // 1-1 -> 1-2
+  { cx: 618, cy: 362 }, // 1-2 -> 1-3 (crosses the sparkling turquoise river!)
+  { cx: 905, cy: 350 }, // 1-3 -> 1-★ (climbs to fairytale castle plateau!)
 ];
 
 function quadPoint(a, c, b, t) {
@@ -257,139 +258,38 @@ export class WorldMapController {
   }
 
   render(ctx, width, height, time) {
-    // 1. Vibrant Ocean / Sky backdrop (New Super Mario Bros. U island feel!)
-    const bg = ctx.createLinearGradient(0, 0, 0, height);
-    bg.addColorStop(0, '#1fa4ff');
-    bg.addColorStop(0.32, '#4ccdff');
-    bg.addColorStop(0.58, '#239de6');
-    bg.addColorStop(1, '#1269bf');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, width, height);
+    ctx.save();
+    if (ASSETS.worldMapBg) {
+      // AAA Hand-Painted New Super Mario Bros. U Overworld Map Background!
+      ctx.drawImage(ASSETS.worldMapBg, 0, 0, width, height);
 
-    // Animated ocean ripples
-    ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-    ctx.lineWidth = 3;
-    for (let i = 0; i < 16; i++) {
-      const rx = ((i * 110 + Math.sin(time * 1.4 + i) * 18) % width);
-      const ry = 170 + (i % 5) * 115;
+      // Subtle living animated sparkles on river/waterfall & drifting mist clouds
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+      for (let i = 0; i < 6; i++) {
+        const sy = 240 + ((time * 55 + i * 48) % 280);
+        const sx = 590 + Math.sin(sy * 0.02) * 28 + (i % 2 === 0 ? -10 : 12);
+        ctx.beginPath();
+        ctx.arc(sx, sy, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      drawCloud(ctx, ((time * 12 + 40) % (width + 180)) - 90, 82, 0.72, 0.45);
+      drawCloud(ctx, ((time * 15 + 780) % (width + 180)) - 90, 96, 0.65, 0.42);
+    } else {
+      // Fallback procedural island while image loads
+      const bg = ctx.createLinearGradient(0, 0, 0, height);
+      bg.addColorStop(0, '#1fa4ff');
+      bg.addColorStop(1, '#1269bf');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = getRockPattern(ctx) || '#8b5732';
       ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.quadraticCurveTo(rx + 18, ry - 4, rx + 36, ry);
-      ctx.stroke();
+      ctx.ellipse(635, 404, 546, 208, -0.04, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = getIslandGrassPattern(ctx) || '#4ac448';
+      ctx.beginPath();
+      ctx.ellipse(635, 384, 540, 198, -0.04, 0, Math.PI * 2);
+      ctx.fill();
     }
-
-    // Soft clouds drifting over the map edges
-    drawCloud(ctx, ((time * 14 + 40) % (width + 180)) - 90, 95, 0.85, 0.85);
-    drawCloud(ctx, ((time * 11 + 520) % (width + 180)) - 90, 120, 0.72, 0.8);
-    drawCloud(ctx, ((time * 16 + 980) % (width + 180)) - 90, 88, 0.92, 0.88);
-
-    // 2. Main Lush Island Continent (layered cliff + emerald plateau)
-    // Foam border in water
-    ctx.save();
-    ctx.fillStyle = 'rgba(215, 248, 255, 0.72)';
-    ctx.beginPath();
-    ctx.ellipse(635, 398, 565, 222, -0.04, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Rocky brown faceted cliff under-rim
-    ctx.fillStyle = getRockPattern(ctx) || '#8b5732';
-    ctx.strokeStyle = '#361a0e';
-    ctx.lineWidth = 4.2;
-    ctx.beginPath();
-    ctx.ellipse(635, 404, 546, 208, -0.04, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-
-    // Lush painterly textured emerald grassland top
-    ctx.save();
-    ctx.beginPath();
-    ctx.ellipse(635, 384, 540, 198, -0.04, 0, Math.PI * 2);
-    ctx.fillStyle = getIslandGrassPattern(ctx) || '#4ac448';
-    ctx.fill();
-    const landShade = ctx.createLinearGradient(120, 180, 1100, 560);
-    landShade.addColorStop(0, 'rgba(210, 255, 130, 0.25)');
-    landShade.addColorStop(0.55, 'rgba(0, 0, 0, 0)');
-    landShade.addColorStop(1, 'rgba(20, 82, 42, 0.28)');
-    ctx.fillStyle = landShade;
-    ctx.fill();
-    ctx.strokeStyle = '#205926';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.restore();
-
-    // Rolling hills shading & highland plateau around Castle (1-★)
-    ctx.fillStyle = '#3aa444';
-    ctx.beginPath();
-    ctx.ellipse(1045, 275, 165, 92, -0.1, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#2d6e32';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    // Turquoise river cutting through the center with northern spring & waterfall!
-    ctx.save();
-    // Mossy highland spring rock cap at northern head of the river
-    ctx.fillStyle = '#5e768e';
-    ctx.strokeStyle = '#2d144a';
-    ctx.lineWidth = 3;
-    ctx.beginPath();
-    ctx.ellipse(588, 205, 42, 22, 0, Math.PI, Math.PI * 2);
-    ctx.lineTo(630, 215);
-    ctx.lineTo(546, 215);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.fillStyle = '#6fe04b';
-    ctx.beginPath();
-    ctx.ellipse(588, 192, 32, 11, 0, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = '#33c4ff';
-    ctx.lineWidth = 44;
-    ctx.lineCap = 'round';
-    ctx.beginPath();
-    ctx.moveTo(590, 212);
-    ctx.quadraticCurveTo(645, 340, 595, 565);
-    ctx.stroke();
-    ctx.strokeStyle = '#9cf0ff';
-    ctx.lineWidth = 14;
-    ctx.setLineDash([20, 18]);
-    ctx.lineDashOffset = -time * 36;
-    ctx.beginPath();
-    ctx.moveTo(590, 212);
-    ctx.quadraticCurveTo(645, 340, 595, 565);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-
-    // Waterfall cascading off south edge of island
-    drawWaterfall(ctx, 574, 535, 44, 66, time);
-
-    // Decorative Landmarks matching the art sheets
-    drawRuinsArch(ctx, 270, 310, 0.78);
-    drawDistantCastle(ctx, 1085, 200, 0.95);
-
-    // Trees & flowers scattered across World 1
-    const trees = [
-      [135, 360, 0.85],
-      [210, 295, 0.72],
-      [355, 260, 0.8],
-      [385, 495, 0.9],
-      [485, 250, 0.76],
-      [715, 265, 0.82],
-      [855, 285, 0.78],
-      [840, 505, 0.88],
-      [975, 445, 0.8],
-      [1140, 340, 0.84],
-    ];
-    for (const [tx, ty, ts] of trees) {
-      drawTree(ctx, tx, ty, ts, time);
-    }
-    drawFlower(ctx, 255, 520, time, '#ffffff');
-    drawFlower(ctx, 430, 445, time, '#ffe066');
-    drawFlower(ctx, 710, 470, time, '#ff99cc');
-    drawFlower(ctx, 915, 330, time, '#ffffff');
 
     // 3. Curved Roads connecting the 4 nodes (Mario Wii U style!)
     for (let i = 0; i < WORLD_NODES.length - 1; i++) {
@@ -541,12 +441,12 @@ export class WorldMapController {
       ctx.restore();
     }
 
-    // 5. Walking / Waving Bruno Avatar on the Map!
-    drawBruno(ctx, this.brunoX, this.brunoY - 2, {
+    // 5. Walking / Waving REAL Bruno Sprite on the Map!
+    drawBruno(ctx, this.brunoX, this.brunoY - 4, {
       facing: this.facing,
       anim: this.isWalking() ? 'run' : this.unlockCelebrateTimer > 0 ? 'victory' : 'idle',
       time,
-      scale: 0.72,
+      scale: 0.92,
     });
 
     ctx.restore();
@@ -601,14 +501,16 @@ export class WorldMapController {
     drawMiniStar(ctx, width - 245, 46, 13, true);
     ctx.fillText(`${totalStars}/12`, width - 224, 47);
 
-    // Gold coin icon
-    ctx.fillStyle = '#ffd93d';
-    ctx.strokeStyle = '#6c3e00';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(width - 125, 46, 12, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
+    // Gold coin icon (real extracted sprite!)
+    if (!drawItemSprite(ctx, 'coin', width - 125, 46, 28)) {
+      ctx.fillStyle = '#ffd93d';
+      ctx.strokeStyle = '#6c3e00';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(width - 125, 46, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
     ctx.fillStyle = '#ffffff';
     ctx.fillText(`×${String(this.state.totalCoins).padStart(3, '0')}`, width - 106, 47);
     ctx.restore();

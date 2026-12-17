@@ -2,6 +2,7 @@ import { drawBruno, drawBrunoPortrait } from './brunoRenderer.js';
 import { drawParallaxBackdrop, drawFlower } from './scenery.js';
 import { ACHIEVEMENTS } from './state.js';
 import { getRockPattern, drawLushGrassCap, drawLeafyBush } from './textures.js';
+import { drawItemSprite } from './assets.js';
 
 export function roundedRect(ctx, x, y, w, h, r) {
   const rr = Math.min(r, w / 2, h / 2);
@@ -230,22 +231,25 @@ export function renderMainMenu(ctx, width, height, time, uiState) {
 
   // Version tag pill (bottom-left)
   ctx.save();
-  roundedRect(ctx, 18, height - 42, 86, 28, 14);
-  ctx.fillStyle = 'rgba(26, 12, 52, 0.72)';
+  roundedRect(ctx, 18, height - 42, 92, 28, 14);
+  ctx.fillStyle = 'rgba(26, 12, 52, 0.78)';
+  ctx.strokeStyle = 'rgba(255, 217, 66, 0.55)';
+  ctx.lineWidth = 2;
   ctx.fill();
-  ctx.fillStyle = '#d3c4ff';
+  ctx.stroke();
+  ctx.fillStyle = '#ffe994';
   ctx.font = '800 13px "Trebuchet MS", sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('v0.2.0', 61, height - 28);
+  ctx.fillText('v0.3.0', 64, height - 28);
   ctx.restore();
 
-  // Heroic animated limbless Bruno jumping cheerfully on left!
-  drawBruno(ctx, 240, 470, {
+  // Heroic animated REAL Bruno sprite jumping cheerfully on left!
+  drawBruno(ctx, 236, 488, {
     facing: 1,
     anim: 'menu',
     time,
-    scale: 2.05,
+    scale: 2.35,
   });
 
   // Logo on upper-right
@@ -520,21 +524,25 @@ export function renderGameplayHUD(ctx, width, game, state, time) {
   ctx.strokeText(livesTxt, 78, 47);
   ctx.fillText(livesTxt, 78, 47);
 
-  // 3 Glossy Hearts
+  // 3 Glossy Hearts (real extracted heart sprite when filled!)
   for (let i = 0; i < game.player.maxHp; i++) {
     const beat = i === game.player.hp - 1 && game.player.hp === 1 ? 1 + Math.sin(time * 10) * 0.12 : 1;
+    if (i < game.player.hp && drawItemSprite(ctx, 'heart', 160 + i * 42, 46, 36 * beat)) {
+      continue;
+    }
     drawHeart(ctx, 160 + i * 42, 46, 17 * beat, i < game.player.hp);
   }
 
-  // Golden Coin counter
-  ctx.fillStyle = '#ffd93d';
-  ctx.strokeStyle = '#6c3e00';
-  ctx.lineWidth = 2.8;
-  ctx.beginPath();
-  ctx.arc(312, 46, 14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
-  drawStarShape(ctx, 312, 46, 8, 3.8, '#fff7b0', '#965d00', 1.2);
+  // Golden Coin counter (real extracted coin sprite!)
+  if (!drawItemSprite(ctx, 'coin', 312, 46, 32)) {
+    ctx.fillStyle = '#ffd93d';
+    ctx.strokeStyle = '#6c3e00';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.arc(312, 46, 14, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+  }
 
   const coinTxt = `× ${String(game.coins).padStart(3, '0')}`;
   ctx.fillStyle = '#ffffff';
@@ -658,16 +666,13 @@ export function renderPowerUpModal(ctx, width, height, time, uiState) {
   ctx.arc(sx, sy, 195, 0, Math.PI * 2);
   ctx.fill();
 
-  // Giant glowing Star with cute eyes (matching Image 2!)
+  // Giant glowing Star (real extracted Star sprite!)
   ctx.save();
   ctx.translate(sx, sy + Math.sin(time * 5) * 8);
   ctx.rotate(Math.sin(time * 3) * 0.08);
-  drawStarShape(ctx, 0, 0, 64, 30, '#ffe042', '#5c2e00', 5);
-  ctx.fillStyle = '#381704';
-  ctx.beginPath();
-  ctx.ellipse(-11, -3, 4.5, 9, 0, 0, Math.PI * 2);
-  ctx.ellipse(11, -3, 4.5, 9, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (!drawItemSprite(ctx, 'star', 0, 0, 128)) {
+    drawStarShape(ctx, 0, 0, 64, 30, '#ffe042', '#5c2e00', 5);
+  }
   ctx.restore();
 
   // Happy Bruno reaching for the star!
